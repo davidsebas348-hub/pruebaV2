@@ -1,0 +1,4385 @@
+-- ==========================================================
+-- WAGURI HUB v2 (SOLO GUI) - misma forma de crear que SBS HUB
+-- Creado por sebas :)
+--
+-- ICONOS: en cualquier tabla de iconos puedes poner
+--     un emoji            -> "⚡"
+--     o tu imagen         -> "rbxassetid://123456"  (o solo el número 123456)
+--
+-- AGREGAR UN BOTÓN NUEVO:
+--   1) Ponlo en menuData["TAB"] = { "Mi boton", ... }
+--   2) (opcional) descripción:  buttonDescriptions["Mi boton"] = "texto"
+--   3) (opcional) acción:       actions["Mi boton"] = function(valor) end
+--   Otros: sliders / textboxButtons / dropdowns / bannerCards /
+--          noToggleButtons / centeredButtons / buttonIcons / buttonTitles
+-- La GUI por sí sola NO modifica nada del juego.
+-- ==========================================================
+
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TextService = game:GetService("TextService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local genv = (getgenv and getgenv()) or _G
+
+local Pack = { media = { audios = {}, videos = {} }, custom = {} } -- carpeta Pack (se llena más abajo)
+local Keybinds = {}                                              -- teclas para botones (más abajo)
+
+--==================================================
+-- CONFIGURACIÓN GENERAL (CAMBIA AQUÍ EL NOMBRE)
+--==================================================
+
+-- IDs de tus imágenes (cámbialos aquí cuando quieras)
+-- Los que tienen emoji todavía no tienen ID: pon aquí el número cuando los subas
+local ICONS = {
+    settings = "133608087321529", save = "129715073892887", stop = "107160731362845",
+    copy = "115500399284903", move = "78917672613756", sword = "81504593140743",
+    star = "87572156652579", crosshair = "121619874423159", map_pin = "125940610284262",
+    shuffle = "135107635887467", spinner = "122327167888847", chevrons_updown = "117646990883755",
+    message = "79858203651857", target = "82141274089117", download = "112947294666977",
+    wifi = "129507831754711", eye = "133461761585046", logo_heart = "127649991982381",
+    refresh = "89306838412447", user = "96515639716426", users = "74883693825351",
+    radio = "96325658122418", flame = "70901340777308", bell = "90650743246967",
+    tracers = "139677142530167", image = "94538456857011", smile = "119443853422520",
+    x = "107572834492260", arrow_up = "122693396426686", play = "78826672340602",
+    trash = "110066762016176", info = "101064031316562", zap = "138150300570257",
+    volume = "89776481163208", coins = "89180841383034", unlock = "100791894802599",
+    trophy = "97326168264248", upload = "115850444170500", sparkles = "100358904387940",
+    plane = "81595919600057", search = "107235005705401", plus = "95874966351585",
+    pointer = "92067176063490", palette = "75024606877703", maximize = "113842159336499",
+    music = "88020485511979", minus = "107242010447845", knife = "116425022057279",
+    magnet = "123897627391924", lock = "122715731343932", key = "107948563948354",
+    gun = "114224711512600", hexagon = "104500005541289", home = "114518042177231",
+    gift = "117854794292819", globe = "91056975566389", ghost = "108837316161681",
+    eye_off = "73095898779839", flag = "73239562979033", gauge = "95373801637585",
+    drop = "73056243381136", folder = "110894023547984", cube = "78066829855652",
+    clock = "91799047964115", camera = "120153310355093", circle = "133474465148915",
+    crown = "102852359942509", bomb = "136124544299337", ban = "105609975801831",
+    check = "75471879636848", arrow_down = "131527114858109",
+    -- sin ID todavía (emoji)
+    shield = "🛡️", skull = "💀", rocket = "🚀", coin = "🪙",
+    keyboard = "108698812863377", keycap = "110885828310009", hand = "123180765355512", tap = "78942919436367",
+    terminal = "111482928089673", toggle_on = "91291421022215", toggle_off = "95462324328527", alert = "109582909648842",
+    link = "126554843060517", unlink = "70408673586030",
+}
+
+-- PRECARGA DE ICONOS: grupos de 12, cache, hasta 3 intentos, en segundo plano (no congela el menu)
+do
+    local CP = game:GetService("ContentProvider")
+    local BATCH, MAX_TRIES = 12, 3
+    genv.WAGURI_ICON_CACHE = genv.WAGURI_ICON_CACHE or {}
+    local cache = genv.WAGURI_ICON_CACHE
+    local pending = {}
+    for _, v in pairs(ICONS) do
+        if type(v) == "string" and v:match("^%d+$") then
+            local id = "rbxassetid://" .. v
+            if not cache[id] then table.insert(pending, id) end
+        end
+    end
+    task.spawn(function()
+        for attempt = 1, MAX_TRIES do
+            local failed = {}
+            for i = 1, #pending, BATCH do
+                local batch = {}
+                for j = i, math.min(i + BATCH - 1, #pending) do batch[#batch + 1] = pending[j] end
+                local ok = pcall(function()
+                    CP:PreloadAsync(batch, function(id, status)
+                        if status == Enum.AssetFetchStatus.Success then cache[id] = true
+                        else failed[#failed + 1] = id end
+                    end)
+                end)
+                if not ok then
+                    for _, id in ipairs(batch) do
+                        if not cache[id] then failed[#failed + 1] = id end
+                    end
+                end
+                task.wait()
+            end
+            if #failed == 0 then break end
+            pending = failed
+            task.wait(attempt)
+        end
+    end)
+end
+
+local HUB_TITLE     = "Waguri MM2"
+local HUB_SUBTITLE  = "by sebas"
+local HUB_VERSION   = "V1.00"
+local DISCORD_LINK  = ""      -- se copia con "Copy Discord"
+local ICON_TINT     = true    -- true = pinta tus imágenes de rosa (usa los iconos blancos del zip)
+
+local HUB_LOGO      = ICONS.logo_heart    -- logo arriba a la izquierda
+local BADGE_ICON    = ICONS.wifi    -- icono del badge de versión
+local PILL_ICON_1   = ICONS.move     -- icono 1 de la píldora (minimizado)
+local PILL_ICON_2   = ICONS.logo_heart    -- icono 2 de la píldora
+local DROPDOWN_ICON = ICONS.chevrons_updown     -- flechas de los dropdowns
+
+-- Popup que sale al abrir
+local UPDATE_POPUP = {
+    enabled    = true,
+    icon       = ICONS.sword,
+    title      = "Hub just updated",
+    text       = "Si el script tiene un bug, avísame para arreglarlo.",
+    closeText  = "Close",
+    buttonText = "Copy Discord",
+    buttonIcon = ICONS.bell,
+}
+
+-- Aviso al presionar la X (confirmar antes de cerrar)
+local CLOSE_CONFIRM = {
+    enabled     = true,
+    title       = "Close Window",
+    text        = "Do you want to close this window? You will not be able to open it again.",
+    cancelText  = "Cancel",
+    confirmText = "Close Window",
+}
+
+-- Notificaciones al abrir: { titulo, mensaje, icono }
+local STARTUP_TOASTS = {
+    { "Loaded", "Script successfully loaded", ICONS.check },
+    { "UI Toggle", "Press Right Ctrl to show/hide the UI", ICONS.info },
+    { "Waguri MM2", "Thanks for using :)", ICONS.logo_heart },
+}
+
+--==================================================
+-- NOMBRES DE LAS PESTAÑAS (lo que se ve a la izquierda)
+--==================================================
+
+local menuNames = {
+    ["MAIN"]      = "Main",
+    ["COMBAT"]    = "Combat",
+    ["TELEPORT"]  = "Teleport",
+    ["VISUALS"]   = "Visuals",
+    ["AUTO FARM"] = "Auto Farm",
+    ["LOCAL"]     = "Local",
+    ["TROLL"]     = "Troll",
+    ["MISC"]      = "Misc",
+    ["CONFIG"]    = "Config",
+    ["KEYBINDS"]  = "Keybinds",
+}
+
+local leftMenuIcons = {
+    ["MAIN"]      = ICONS.zap,
+    ["COMBAT"]    = ICONS.sword,
+    ["TELEPORT"]  = ICONS.map_pin,
+    ["VISUALS"]   = ICONS.eye,
+    ["AUTO FARM"] = ICONS.star,
+    ["LOCAL"]     = ICONS.user,
+    ["TROLL"]     = ICONS.smile,
+    ["MISC"]      = ICONS.settings,
+    ["CONFIG"]    = ICONS.save,
+    ["KEYBINDS"]  = ICONS.keyboard,
+}
+
+--==================================================
+-- SECCIONES (título blanco con icono, sale antes del botón)
+--==================================================
+
+local buttonTitles = {
+    ["Silent Aim"]           = "Silent Aim",
+    ["Wallbang"]             = "Wallbang",
+    ["Speed Glitch"]         = "Speed Glitch",
+    ["Teleport To Map"]      = "Teleport",
+    ["Tracer Everyone"]      = "Tracers",
+    ["WalkSpeed (Manual)"]   = "WalkSpeed",
+    ["JumpPower (Manual)"]   = "JumpPower",
+    ["Invert Movement"]      = "Invert Movement",
+    ["Radio Asset ID"]       = "Radio",
+    ["Background Transparency"] = "Background",
+    ["GUI Color"]            = "Theme",
+    ["Auto Close Dropdown"]  = "Dropdowns",
+    ["Steal Gun"]            = "Combat",
+    ["Auto Knife Throw"]     = "Auto Knife Throw",
+    ["Visual Only"]          = "Visual Weapons",
+    ["Fling Murderer"]       = "Fling",
+    ["ESP Everyone"]         = "Visuals this is good lol",
+    ["Keybind Target"]       = "New keybind",
+    ["Keybinds Enabled"]     = "Keybind settings",
+    ["Keybind List"]         = "Your keybinds",
+    ["Pack Status"]          = "Customize",
+    ["Mute Audio"]          = "Audio / Video",
+}
+
+local rightSubtitleIcons = {
+    ["Silent Aim"]       = ICONS.target,
+    ["Wallbang"]         = ICONS.crosshair,
+    ["Speed Glitch"]     = ICONS.zap,
+    ["Teleport"]         = ICONS.map_pin,
+    ["Tracers"]          = ICONS.tracers,
+    ["WalkSpeed"]        = ICONS.gauge,
+    ["JumpPower"]        = ICONS.flame,
+    ["Invert Movement"]  = ICONS.shuffle,
+    ["Radio"]            = ICONS.radio,
+    ["Background"]       = ICONS.image,
+    ["Theme"]            = ICONS.palette,
+    ["Dropdowns"]        = ICONS.chevrons_updown,
+    ["Combat"]           = ICONS.sword,
+    ["Auto Knife Throw"] = ICONS.knife,
+    ["Fling"]            = ICONS.target,
+    ["Visuals this is good lol"] = ICONS.eye,
+    ["New keybind"]      = ICONS.keycap,
+    ["Keybind settings"] = ICONS.settings,
+    ["Your keybinds"]    = ICONS.link,
+    ["Customize"]        = ICONS.sparkles,
+    ["Audio / Video"]    = ICONS.music,
+}
+
+-- Icono a la derecha de los botones de acción
+local buttonIcons = {
+    ["Teleport To Map"]        = ICONS.map_pin,
+    ["Teleport To Lobby"]      = ICONS.home,
+    ["Teleport To Murderer"]   = ICONS.target,
+    ["Teleport To Sheriff"]    = ICONS.target,
+    ["Fling Murderer"]         = ICONS.zap,
+    ["Fling Sheriff/Hero"]     = ICONS.zap,
+    ["Fling Selected Player"]  = ICONS.zap,
+    ["Refresh Player List"]    = ICONS.refresh,
+    ["FORCE JUMP"]             = ICONS.arrow_up,
+    ["ROCKET"]                 = ICONS.flame,
+    ["SLAM"]                   = ICONS.arrow_down,
+    ["Prestige"]               = ICONS.star,
+    ["Play Radio"]             = ICONS.play,
+    ["Stop Radio"]             = ICONS.stop,
+    ["Save Config"]            = ICONS.save,
+    ["Load Config"]            = ICONS.download,
+    ["Delete Config"]          = ICONS.trash,
+    ["Steal Gun"]              = ICONS.gun,
+    ["Grab Gun"]               = ICONS.magnet,
+    ["JUMPSCARE"]              = ICONS.ghost,
+    ["Reload Pack"]            = ICONS.refresh,
+    ["Change GUI"]             = ICONS.palette,
+    ["Skip Audio"]             = ICONS.play,
+    ["Skip Video"]             = ICONS.play,
+    ["Set Key"]                = ICONS.keyboard,
+    ["Create Keybind"]         = ICONS.plus,
+    ["Delete All Keybinds"]    = ICONS.trash,
+}
+
+--==================================================
+-- DESCRIPCIONES (salen DENTRO de la tarjeta, debajo del título)
+--==================================================
+
+local buttonDescriptions = {
+    ["Fling Murderer"]        = "Flings the player with the Murderer role",
+    ["Fling Sheriff/Hero"]    = "Flings the sheriff or hero",
+    ["Select Player to Fling"] = "Choose a player from the list",
+    ["Fling Selected Player"] = "Flings whoever is selected in the dropdown",
+    ["Crosshair changer"]     = "Toggle the Crosshair Changer",
+    ["Seconds Life (Godmode)"] = "Doesn't work sometimes",
+    ["Touch Fling"]           = "Flings anyone who touches you",
+    ["Anti Fling"]            = "Other players can't fling you",
+
+    ["Silent Aim"]            = "Idk but this is my favorite lol ^^",
+    ["Prediction"]            = "Adjust aim lead — raise if bullets land behind, lower if in front (10 = default)",
+    ["Wallbang"]              = "Shoot though walls :3",
+    ["Shoot Murd Button"]     = "Show the Shoot Murd floating button",
+    ["Shoot Murd Size"]       = "Resize only the Shoot Murd button",
+    ["Throw Knife Button"]    = "Show the Throw Knife floating button",
+    ["Throw Knife Size"]      = "Resize only the Throw Knife button",
+    ["Kill All Button"]       = "Show the Kill All floating button",
+    ["Kill All Size"]         = "Resize only the Kill All button",
+    ["Wallhop OFF Button"]    = "Show the Wallhop OFF floating button",
+    ["Wallhop OFF Size"]      = "Resize only the Wallhop OFF button",
+    ["Speed Glitch"]          = "Boosts speed only while jumping/falling mid-air",
+    ["Glitch Speed"]          = "Speed applied while in the air",
+
+    ["Teleport To Map"]       = "Teleports to the game map where coins spawn",
+    ["Teleport To Lobby"]     = "Teleports to the lobby/waiting area",
+    ["Teleport To Murderer"]  = "Teleports directly to the murderer",
+    ["Teleport To Sheriff"]   = "Teleports to the sheriff",
+
+    ["ESP Everyone"]          = "Red=Murderer Blue=Sheriff Green=Innocent",
+    ["Murder ESP Only"]       = "Only show the Murderer",
+    ["Sheriff ESP Only"]      = "Only show the Sheriff",
+    ["Innocent ESP Only"]     = "Only show Innocents",
+    ["ESP Gun"]               = "ESP the gun drop on the map",
+    ["Instant Role Notify"]   = "Shows the role notification instantly",
+    ["Tracer Everyone"]       = "Draw tracers to all players",
+    ["Tracer Murderer Only"]  = "Draw tracers only to the Murderer",
+    ["Tracer Sheriff Only"]   = "Draw tracers only to Sheriff/Hero",
+    ["Tracer Innocent Only"]  = "Draw tracers only to Innocents",
+
+    ["WalkSpeed (Manual)"]    = "Type a walk speed value",
+    ["WalkSpeed Auto-Set"]    = "Keeps reapplying your walk speed continuously",
+    ["JumpPower (Manual)"]    = "Type a jump power value",
+
+    ["Target Player"]         = "Choose a player to target for troll features",
+    ["FORCE JUMP"]            = "Force jump on target",
+    ["ROCKET"]                = "Rocket fling target",
+    ["PLATFORM FLY"]          = "Platform fly attached to target",
+    ["HEAD SIT"]              = "Sit on target's head",
+    ["BANG"]                  = "idk what is ts lol",
+    ["Invert Movement"]       = "Makes the selected player move backwards when they walk forward",
+
+    ["Prestige"]              = "Instantly prestige your account",
+    ["Radio Asset ID"]        = "Enter a Roblox audio asset ID to play on the MM2 radio",
+
+    ["Select Config"]         = "Pick a saved config",
+    ["Background Transparency"] = "Change the GUI background image transparency",
+
+    ["GUI Color"]             = "Accent color: switches, sliders and buttons (saved per user)",
+    ["Icon Color"]            = "Changes the color of all the icons",
+    ["Text Color"]            = "Changes the color of the titles and text",
+    ["Message Cycle"]         = "Each click shows the next message (1, 2, 3, 1...)",
+    ["Single Message"]        = "Shows the same message on every click",
+
+    ["Window Color"]          = "Changes the color of the window and panels (saved per user)",
+    ["Auto Close Dropdown"]   = "Closes the color/player lists when you tap outside or scroll. Turn off to keep them open",
+
+    ["Steal Gun"]             = "Flings Sheriff/Hero and grabs their gun",
+    ["Grab Gun"]              = "Teleports the gun drop to you",
+    ["Auto Grab Gun"]         = "Continuously grabs the gun",
+    ["Auto Knife Throw"]      = "Automatically throws knife at nearby enemies",
+    ["JUMPSCARE"]             = "First person jumpscare",
+    ["NO JUMP"]               = "Prevents target from jumping by sitting on them",
+    ["Dual Gun (Visual)"]     = "Shows a second gun as a visual on your back",
+    ["Bomb Jump"]             = "Boosts your jump with a bomb",
+    ["Invisible"]             = "Makes your character invisible",
+
+    ["Keybind Target"]        = "Choose the button this key will activate (with or without toggle)",
+    ["Keybind Mode"]          = "Click = press once to activate or switch it. Hold = active only while you hold the key",
+    ["Set Key"]               = "Tap here, then press a key on your keyboard",
+    ["Create Keybind"]        = "Creates the keybind with the key, button and mode above",
+    ["Keybinds Enabled"]      = "Turn all your keybinds on or off",
+    ["Keybind Notifications"] = "Shows a notification when a key activates something",
+    ["Delete All Keybinds"]   = "Removes every keybind you created",
+
+    ["Reload Pack"]           = "Reads the Pack folder again right now",
+    ["Always Apply Pack"]     = "Keeps your Pack changes every time you run the script, even after leaving the game",
+    ["Change GUI"]            = "Runs your own code to change the GUI",
+    ["Mute Audio"]            = "Silences the Pack audio and video",
+    ["Audio Volume"]          = "Volume of the Pack audio",
+    ["Loop Audio"]            = "Repeats the audio list: 1, 2, 3, 1...",
+    ["Skip Audio"]            = "Jumps to the next audio",
+    ["Loop Video"]            = "Repeats the video list: 1, 2, 3, 1...",
+    ["Skip Video"]            = "Jumps to the next video",
+}
+
+--==================================================
+-- CAJAS DE TEXTO (a la derecha de la tarjeta)
+--==================================================
+
+local numericBoxes = {
+    ["WalkSpeed (Manual)"] = true,
+    ["JumpPower (Manual)"] = true,
+    ["Radio Asset ID"]     = true,
+}
+
+local textboxButtons = {
+    ["WalkSpeed (Manual)"] = { variable = "WalkSpeedValue", placeholder = "16", default = "16" },
+    ["JumpPower (Manual)"] = { variable = "JumpPowerValue", placeholder = "50", default = "50" },
+    ["Radio Asset ID"]     = { variable = "RadioId", placeholder = "e.g. 1837843159" },
+    ["Config Name"]        = { variable = "ConfigName", placeholder = "default", default = "default" },
+}
+
+--==================================================
+-- DROPDOWNS
+--   players = true  -> lista los jugadores del servidor
+--   options = {...} -> lista fija
+--==================================================
+
+-- Colores para el tema (Config > Theme). Puedes agregar más.
+local colorPresets = {
+    { "Pink",   Color3.fromRGB(240, 96, 156) },
+    { "Red",    Color3.fromRGB(235, 64, 64) },
+    { "Orange", Color3.fromRGB(255, 150, 50) },
+    { "Yellow", Color3.fromRGB(250, 220, 60) },
+    { "Green",  Color3.fromRGB(60, 220, 110) },
+    { "Cyan",   Color3.fromRGB(60, 210, 230) },
+    { "Blue",   Color3.fromRGB(80, 140, 255) },
+    { "Purple", Color3.fromRGB(170, 110, 255) },
+    { "White",  Color3.fromRGB(245, 240, 243) },
+    { "Gray",   Color3.fromRGB(170, 160, 168) },
+}
+local presetMap = {}
+local presetNames = {}
+for _, p in ipairs(colorPresets) do
+    presetMap[p[1]] = p[2]
+    table.insert(presetNames, p[1])
+end
+
+-- Colores de la ventana (fondo, paneles, tarjetas). Puedes agregar más.
+local function shade(c, f) return Color3.new(c.R * f, c.G * f, c.B * f) end
+local function makeWindowPreset(h)
+    local card = shade(h, 0.75):Lerp(Color3.fromRGB(80, 80, 80), 0.45)
+    local white = Color3.new(1, 1, 1)
+    return {
+        Window = shade(h, 0.30), Panel = shade(h, 0.70), Card = card,
+        CardHi = card:Lerp(white, 0.12), Select = h:Lerp(white, 0.08),
+        Stroke = h, Box = card:Lerp(white, 0.15), Track = card:Lerp(white, 0.25),
+    }
+end
+
+local windowPresets = {
+    Plum = {
+        Window = Color3.fromRGB(26, 12, 22), Panel = Color3.fromRGB(58, 40, 56),
+        Card = Color3.fromRGB(70, 56, 68), CardHi = Color3.fromRGB(92, 70, 88),
+        Select = Color3.fromRGB(86, 62, 82), Stroke = Color3.fromRGB(88, 54, 78),
+        Box = Color3.fromRGB(96, 82, 94), Track = Color3.fromRGB(96, 80, 92),
+    },
+    Black  = makeWindowPreset(Color3.fromRGB(64, 64, 68)),
+    Navy   = makeWindowPreset(Color3.fromRGB(50, 70, 130)),
+    Forest = makeWindowPreset(Color3.fromRGB(50, 100, 70)),
+    Wine   = makeWindowPreset(Color3.fromRGB(130, 40, 60)),
+    Slate  = makeWindowPreset(Color3.fromRGB(80, 92, 110)),
+    Teal   = makeWindowPreset(Color3.fromRGB(40, 110, 120)),
+    Brown  = makeWindowPreset(Color3.fromRGB(110, 76, 50)),
+    Purple = makeWindowPreset(Color3.fromRGB(100, 60, 140)),
+}
+local windowNames = { "Plum", "Black", "Navy", "Forest", "Wine", "Slate", "Teal", "Brown", "Purple" }
+
+--   configs = true -> lista las configs guardadas
+local dropdowns = {
+    ["Select Player to Fling"] = { variable = "FlingTarget", players = true },
+    ["Target Player"]          = { variable = "TrollTarget", players = true },
+    ["Select Config"]          = { variable = "SelectedConfig", configs = true },
+    ["GUI Color"]              = { variable = "ThemeAccent", options = presetNames },
+    ["Icon Color"]             = { variable = "ThemeIcon", options = presetNames },
+    ["Text Color"]             = { variable = "ThemeText", options = presetNames },
+    ["Window Color"]           = { variable = "ThemeWindow", options = windowNames },
+    ["Keybind Target"]         = { variable = "KeybindTarget", targets = true },
+    ["Keybind Mode"]           = { variable = "KeybindMode", options = { "Click", "Hold" } },
+}
+
+--==================================================
+-- TARJETAS DE COLOR (banner con imagen / título / texto / botón)
+--==================================================
+
+local bannerCards = {
+    ["Main Banner"] = {
+        color = Color3.fromRGB(222, 52, 56),
+        image = "79462260729729",    -- pon aquí tu imagen: "rbxassetid://..." o el número
+        imageHeight = 150,
+        title = "Bienvenido!",
+        text = "Escribe aquí tu mensaje, tu TikTok o lo que quieras.",
+        button = "Join my discord pls :3, click to copy",
+        buttonIcon = ICONS.message,
+    },
+    ["Auto Farm Card"] = {
+        color = Color3.fromRGB(56, 160, 66),
+        image = nil,
+        imageHeight = 170,
+        title = "Auto Farm",
+        text = "Press the button below to load autofarm.",
+        button = "Start Auto Farm",
+        buttonIcon = ICONS.play,
+    },
+    ["Visual Only"] = {
+        color = Color3.fromRGB(14, 130, 205),
+        imageHeight = 0,
+        title = "Visual Only",
+        text = "Clones your gun/knife as a visual on your back. No extra firepower.",
+    },
+    ["Troll Header"] = {
+        color = Color3.fromRGB(222, 52, 56),
+        imageHeight = 0,
+        title = "TROLL FEATURES",
+        text = "troll features",
+    },
+}
+
+--==================================================
+-- BOTONES ESPECIALES
+--==================================================
+
+--==================================================
+-- ICONO EN LOS TOGGLES (se ve al activarlos)
+--   Pon el nombre del botón y su icono.
+--   texto/ID directo      -> el interruptor muestra el icono dentro de la bolita
+--   { icon = ..., style = "badge" } -> cuadrito de color con el icono
+--   { icon = ..., style = "knob" }  -> igual que el primero
+--   Los toggles que no estén aquí se ven normales (sin icono).
+--==================================================
+
+local toggleIcons = {
+    -- cuadrito con icono
+    ["ESP Everyone"]       = { icon = ICONS.eye,    style = "badge" },
+    ["Murder ESP Only"]    = { icon = ICONS.knife,  style = "badge" },
+    ["Sheriff ESP Only"]   = { icon = ICONS.gun, style = "badge" },
+    ["Innocent ESP Only"]  = { icon = ICONS.user,   style = "badge" },
+
+    -- icono dentro de la bolita
+    ["ESP Gun"]               = ICONS.crosshair,
+    ["Speed Glitch"]          = ICONS.zap,
+    ["Instant Role Notify"]   = ICONS.user,
+    ["Tracer Everyone"]       = ICONS.users,
+    ["Tracer Murderer Only"]  = ICONS.knife,
+    ["Tracer Sheriff Only"]   = ICONS.gun,
+    ["Tracer Innocent Only"]  = ICONS.user,
+    ["Bomb Jump"]             = ICONS.bomb,
+}
+
+--==================================================
+-- LISTAS DE MENSAJES (cada click muestra el siguiente mensaje)
+--   Pon el nombre del botón y sus mensajes, en orden:
+--     3 mensajes  -> 1, 2, 3, 1, 2, 3...   (ciclo)
+--     1 mensaje   -> siempre el mismo
+--   Cada mensaje puede ser un texto, o una tabla:
+--     { title = "Titulo", text = "Mensaje", icon = ICONS.bell }
+--   Si quieres hacer algo más al click:
+--     actions["Nombre"] = function(numero, mensaje) end
+--==================================================
+
+local messageCycles = {
+    ["Message Cycle"] = {
+        "Mensaje 1: primer click",
+        "Mensaje 2: segundo click",
+        { title = "Mensaje 3", text = "Este tiene título e icono propio", icon = ICONS.bell },
+    },
+    ["Single Message"] = {
+        "Siempre sale este mensaje",
+    },
+}
+
+-- Botones que NO son toggle (solo se tocan)
+local noToggleButtons = {
+    ["Steal Gun"] = true, ["Grab Gun"] = true, ["JUMPSCARE"] = true,
+    ["Reload Pack"] = true, ["Skip Audio"] = true, ["Skip Video"] = true, ["Change GUI"] = true,
+    ["Set Key"] = true, ["Create Keybind"] = true, ["Delete All Keybinds"] = true,
+    ["Fling Murderer"] = true, ["Fling Sheriff/Hero"] = true, ["Refresh Player List"] = true,
+    ["Fling Selected Player"] = true,
+    ["Teleport To Map"] = true, ["Teleport To Lobby"] = true,
+    ["Teleport To Murderer"] = true, ["Teleport To Sheriff"] = true,
+    ["FORCE JUMP"] = true, ["ROCKET"] = true, ["SLAM"] = true,
+    ["Prestige"] = true, ["Play Radio"] = true, ["Stop Radio"] = true,
+    ["Save Config"] = true, ["Load Config"] = true, ["Delete Config"] = true,
+}
+
+-- Botones con el texto centrado
+local centeredButtons = {
+    ["Play Radio"] = true, ["Stop Radio"] = true,
+    ["Save Config"] = true, ["Load Config"] = true, ["Delete Config"] = true,
+}
+
+-- Insignias pequeñas en la esquina de abajo a la derecha de un botón.
+--   ["Nombre del botón"] = { text = "Beta", color = "cyan" }
+-- (también se pueden poner desde la carpeta Pack: badges.txt)
+local badges = {}
+
+-- Filas que solo aparecen si se cumple algo (ej: controles de audio solo si el Pack tiene audio)
+local showIf = {
+    ["Mute Audio"]   = function() return #Pack.media.audios > 0 or #Pack.media.videos > 0 end,
+    ["Audio Volume"] = function() return #Pack.media.audios > 0 end,
+    ["Loop Audio"]   = function() return #Pack.media.audios > 0 end,
+    ["Skip Audio"]   = function() return #Pack.media.audios > 0 end,
+    ["Loop Video"]   = function() return #Pack.media.videos > 0 end,
+    ["Skip Video"]   = function() return #Pack.media.videos > 0 end,
+}
+
+-- Texto que se calcula solo (sale como tarjeta de texto)
+local dynamicTexts = {
+    ["Pack Status"]     = function() return Pack.statusText() end,
+    ["Keybind Preview"] = function() return Keybinds.preview() end,
+}
+
+-- Bloques que se dibujan solos (reciben la posición y devuelven la nueva)
+local dynamicBlocks = {
+    ["Keybind List"] = function(oy) return Keybinds.renderList(oy) end,
+}
+
+-- Toggles que arrancan ACTIVADOS la primera vez
+local toggleDefaults = {
+    ["Auto Close Dropdown"] = true,
+    ["Always Apply Pack"] = true,
+    ["Keybinds Enabled"] = true,
+    ["Keybind Notifications"] = true,
+}
+
+-- Los toggles se conservan si cierras la GUI y vuelves a ejecutar en el MISMO servidor.
+-- Si sales del juego y entras (otro servidor) vuelven a empezar apagados.
+local sessionKey = tostring(game.JobId) .. ":" .. tostring(LocalPlayer.UserId)
+if genv.WAGURI_SESSION ~= sessionKey then
+    genv.WAGURI_SESSION = sessionKey
+    genv.WAGURI_BUTTON_STATES = {}
+    genv.WAGURI_CYCLES = {}
+    for _, cfg in pairs(dropdowns) do
+        if cfg.players and cfg.variable then genv[cfg.variable] = nil end
+    end
+end
+
+genv.WAGURI_BUTTON_STATES = genv.WAGURI_BUTTON_STATES or {}
+local buttonStates = genv.WAGURI_BUTTON_STATES
+for name, v in pairs(toggleDefaults) do
+    if buttonStates[name] == nil then buttonStates[name] = v end
+end
+
+--==================================================
+-- SLIDERS (igual que SBS: el botón con ese nombre se vuelve slider)
+--==================================================
+
+local sliderSettings = {
+    name = "Prediction",
+    variable = "Prediction",
+    min = 1,
+    max = 20,
+    default = 10,
+    step = 1
+}
+
+local sliders = {
+    ["Prediction"]         = sliderSettings,
+    ["Shoot Murd Size"]    = { name = "Shoot Murd Size",  variable = "ShootMurdSize",  min = 10, max = 200, default = 100, step = 1 },
+    ["Throw Knife Size"]   = { name = "Throw Knife Size", variable = "ThrowKnifeSize", min = 10, max = 200, default = 100, step = 1 },
+    ["Kill All Size"]      = { name = "Kill All Size",    variable = "KillAllSize",    min = 10, max = 200, default = 100, step = 1 },
+    ["Wallhop OFF Size"]   = { name = "Wallhop OFF Size", variable = "WallhopOffSize", min = 10, max = 200, default = 100, step = 1 },
+    ["Glitch Speed"]       = { name = "Glitch Speed",     variable = "GlitchSpeed",    min = 1,  max = 200, default = 100, step = 1 },
+    ["Background Transparency"] = { name = "Background Transparency", variable = "BackgroundTransparency", min = 0, max = 100, default = 30, step = 1 },
+    ["Audio Volume"] = { name = "Audio Volume", variable = "AudioVolume", min = 0, max = 100, default = 50, step = 1 },
+}
+
+--==================================================
+-- ACCIONES (vacías: la GUI no hace nada por sí sola)
+--   toggle -> function(true/false) | slider/textbox -> function(valor)
+--   banner con botón / acción -> function()
+--==================================================
+
+local mainFrame -- se crea más abajo
+local setTheme, doSaveConfig, doLoadConfig, doDeleteConfig -- se definen más abajo
+
+local actions = {
+    -- Esta sí hace algo visual: cambia la transparencia de la ventana
+    ["Background Transparency"] = function(v)
+        if mainFrame then mainFrame.BackgroundTransparency = math.clamp(v / 100, 0, 1) end
+    end,
+
+    -- Config: colores de la GUI (se guardan por usuario)
+    ["GUI Color"]  = function(name) if setTheme then setTheme("accent", name) end end,
+    ["Icon Color"] = function(name) if setTheme then setTheme("icon", name) end end,
+    ["Text Color"] = function(name) if setTheme then setTheme("text", name) end end,
+
+    -- Config: guardar / cargar / borrar (usa el nombre de "Config Name" o "Select Config")
+    ["Save Config"]   = function() if doSaveConfig then doSaveConfig() end end,
+    ["Load Config"]   = function() if doLoadConfig then doLoadConfig() end end,
+    ["Delete Config"] = function() if doDeleteConfig then doDeleteConfig() end end,
+    ["Window Color"]  = function(name) if setTheme then setTheme("window", name) end end,
+
+    -- Personalizar (carpeta Pack)
+    ["Reload Pack"]       = function() if Pack.reloadAll then Pack.reloadAll(true, true) end end,
+    ["Always Apply Pack"] = function(state) if Pack.setCustom then Pack.setCustom("always", state) end end,
+    ["Mute Audio"]        = function(state) if Pack.setCustom then Pack.setCustom("mute", state) end end,
+    ["Audio Volume"]      = function(v) if Pack.setCustom then Pack.setCustom("volume", v) end end,
+    ["Loop Audio"]        = function(state) if Pack.setCustom then Pack.setCustom("loopAudio", state) end end,
+    ["Loop Video"]        = function(state) if Pack.setCustom then Pack.setCustom("loopVideo", state) end end,
+    ["Skip Audio"]        = function() if Pack.skipAudioNow then Pack.skipAudioNow() end end,
+    ["Skip Video"]        = function() if Pack.skipVideoNow then Pack.skipVideoNow() end end,
+
+    -- AQUÍ pones tu código para cambiar la GUI (se ejecuta al tocar "Change GUI")
+    ["Change GUI"] = function()
+        -- tu código
+    end,
+
+    -- Keybinds (teclas para botones)
+    ["Keybind Target"]      = function() if Keybinds.refresh then Keybinds.refresh() end end,
+    ["Keybind Mode"]        = function() if Keybinds.refresh then Keybinds.refresh() end end,
+    ["Set Key"]             = function() if Keybinds.listen then Keybinds.listen() end end,
+    ["Create Keybind"]      = function() if Keybinds.create then Keybinds.create() end end,
+    ["Delete All Keybinds"] = function() if Keybinds.clearAll then Keybinds.clearAll() end end,
+    ["Keybinds Enabled"]    = function(state) if Pack.setCustom then Pack.setCustom("keybindsOn", state) end end,
+    ["Keybind Notifications"] = function(state) if Pack.setCustom then Pack.setCustom("keybindNotify", state) end end,
+
+    ------------------------------------------------------------------
+    -- AQUÍ VAN TUS loadstring / getgenv (igual que en tu SBS HUB)
+    --
+    -- SLIDERS / TEXTBOX / DROPDOWN:
+    --   ya guardan su valor solos en getgenv()[variable]
+    --   (la "variable" está en las tablas sliders / textboxButtons / dropdowns)
+    --   Tu script lo lee así:  getgenv().Prediction
+    --   Si además quieres hacer algo al cambiar:  function(valor) ... end
+    --
+    -- BOTONES DE CLIC (noToggleButtons):  function() ... end
+    -- TOGGLES:  function(state) ... end   (state = true / false)
+    ------------------------------------------------------------------
+
+    -- Toggle que usa getgenv + loadstring (cargar al encender, flag al apagar):
+    -- ["Silent Aim"] = function(state)
+    --     getgenv().SilentAim = state
+    --     if state then
+    --         loadstring(game:HttpGet("TU_LINK_RAW"))()
+    --     end
+    -- end,
+
+    -- Botón de clic con loadstring:
+    -- ["ROCKET"] = function()
+    --     loadstring(game:HttpGet("TU_LINK_RAW"))()
+    -- end,
+
+    -- Toggle que SOLO cambia una variable (el script ya cargado la lee):
+    -- ["Wallbang"] = function(state) getgenv().Wallbang = state end,
+
+    -- Botón del banner:
+    -- ["Main Banner"] = function() end,
+}
+
+--==================================================
+-- MENÚ Y BOTONES DE CADA PESTAÑA
+--==================================================
+
+local menuOrder = {
+    "MAIN", "COMBAT", "TELEPORT", "VISUALS", "AUTO FARM", "LOCAL", "TROLL", "MISC", "KEYBINDS", "CONFIG"
+}
+
+local menuData = {
+    ["MAIN"] = {
+        "Main Banner",
+        "Visual Only",
+        "Dual Gun (Visual)",
+        "Fling Murderer",
+        "Fling Sheriff/Hero",
+        "Select Player to Fling",
+        "Refresh Player List",
+        "Fling Selected Player",
+        "Crosshair changer",
+        "Seconds Life (Godmode)",
+        "Touch Fling",
+        "Anti Fling",
+        "Invisible",
+        "Bomb Jump",
+    },
+    ["COMBAT"] = {
+        "Steal Gun",
+        "Grab Gun",
+        "Auto Grab Gun",
+        "Auto Knife Throw",
+        "Silent Aim",
+        "Prediction",
+        "Wallbang",
+        "Shoot Murd Button",
+        "Shoot Murd Size",
+        "Throw Knife Button",
+        "Throw Knife Size",
+        "Kill All Button",
+        "Kill All Size",
+        "Wallhop OFF Button",
+        "Wallhop OFF Size",
+        "Speed Glitch",
+        "Glitch Speed",
+    },
+    ["TELEPORT"] = {
+        "Teleport To Map",
+        "Teleport To Lobby",
+        "Teleport To Murderer",
+        "Teleport To Sheriff",
+    },
+    ["VISUALS"] = {
+        "ESP Everyone",
+        "Murder ESP Only",
+        "Sheriff ESP Only",
+        "Innocent ESP Only",
+        "ESP Gun",
+        "Instant Role Notify",
+        "Tracer Everyone",
+        "Tracer Murderer Only",
+        "Tracer Sheriff Only",
+        "Tracer Innocent Only",
+    },
+    ["AUTO FARM"] = {
+        "Auto Farm Card",
+    },
+    ["LOCAL"] = {
+        "WalkSpeed (Manual)",
+        "WalkSpeed Auto-Set",
+        "JumpPower (Manual)",
+    },
+    ["TROLL"] = {
+        "Troll Header",
+        "Target Player",
+        "Refresh Player List",
+        "FORCE JUMP",
+        "ROCKET",
+        "SLAM",
+        "JUMPSCARE",
+        "NO JUMP",
+        "PLATFORM FLY",
+        "HEAD SIT",
+        "BANG",
+        "Invert Movement",
+    },
+    ["MISC"] = {
+        "Prestige",
+        "Radio Asset ID",
+        "Play Radio",
+        "Stop Radio",
+        "Message Cycle",
+        "Single Message",
+    },
+    ["KEYBINDS"] = {
+        "Keybind Target",
+        "Keybind Mode",
+        "Set Key",
+        "Keybind Preview",
+        "Create Keybind",
+        "Keybinds Enabled",
+        "Keybind Notifications",
+        "Delete All Keybinds",
+        "Keybind List",
+    },
+    ["CONFIG"] = {
+        "Config Name",
+        "Select Config",
+        "Save Config",
+        "Load Config",
+        "Delete Config",
+        "Background Transparency",
+        "GUI Color",
+        "Icon Color",
+        "Text Color",
+        "Window Color",
+        "Auto Close Dropdown",
+        "Pack Status",
+        "Reload Pack",
+        "Always Apply Pack",
+        "Change GUI",
+        "Mute Audio",
+        "Audio Volume",
+        "Loop Audio",
+        "Skip Audio",
+        "Loop Video",
+        "Skip Video",
+    },
+}
+
+--==================================================
+-- COLORES DEL DISEÑO
+--==================================================
+
+local C = {
+    Window  = Color3.fromRGB(26, 12, 22),
+    Panel   = Color3.fromRGB(58, 40, 56),
+    Card    = Color3.fromRGB(70, 56, 68),
+    CardHi  = Color3.fromRGB(92, 70, 88),
+    Select  = Color3.fromRGB(86, 62, 82),
+    Text    = Color3.fromRGB(245, 240, 243),
+    Sub     = Color3.fromRGB(176, 164, 172),
+    Pink    = Color3.fromRGB(240, 96, 156),
+    Icon    = Color3.fromRGB(240, 96, 156),
+    SwitchOff = Color3.fromRGB(84, 78, 84),
+    Green   = Color3.fromRGB(46, 230, 96),
+    Off     = Color3.fromRGB(236, 236, 236),
+    Track   = Color3.fromRGB(96, 80, 92),
+    Stroke  = Color3.fromRGB(88, 54, 78),
+    Box     = Color3.fromRGB(96, 82, 94),
+}
+
+--==================================================
+-- UTILIDADES
+--==================================================
+
+-- Objetos que cambian de color cuando se cambia el tema
+local themed = {}
+local function reg(obj, prop, role)
+    table.insert(themed, { obj = obj, prop = prop, role = role })
+end
+
+--==================================================
+-- PACK (parte A): carpeta  WaguriHub/Pack
+--   icons.txt  menu.txt  media.txt  colors.txt  badges.txt  + carpeta media/
+--   Aquí se leen los archivos y se cambian los iconos.
+--==================================================
+
+local PACK_ROOT = "WaguriHub"
+local PACK_FOLDER = PACK_ROOT .. "/Pack"
+local PACK_FILES = { "icons", "menu", "media", "colors", "badges" }
+local PackHttp = game:GetService("HttpService")
+
+Pack.enabled = true
+Pack.sig = ""
+Pack.raw = {}
+Pack.custom = {}
+Pack.media = { audios = {}, videos = {} }
+Pack.iconAll = nil
+Pack.iconNames, Pack.iconTab, Pack.iconSection, Pack.iconButton, Pack.iconToggle = {}, {}, {}, {}, {}
+Pack.colors, Pack.badges, Pack.menuEntries = {}, {}, {}
+
+local function packTrim(s)
+    return (tostring(s or ""):match("^%s*(.-)%s*$"))
+end
+
+local function packHasFiles()
+    return isfile ~= nil and readfile ~= nil and writefile ~= nil
+        and makefolder ~= nil and isfolder ~= nil
+end
+
+function Pack.toBool(v, default)
+    local s = tostring(v or ""):lower()
+    if s == "true" or s == "yes" or s == "on" or s == "1" or s == "si" then return true end
+    if s == "false" or s == "no" or s == "off" or s == "0" then return false end
+    return default
+end
+
+-- separa "a | b | c" en { "a", "b", "c" }
+function Pack.split(s, sep)
+    local out = {}
+    s = tostring(s or "")
+    local start = 1
+    while true do
+        local i = s:find(sep, start, true)
+        if not i then
+            table.insert(out, packTrim(s:sub(start)))
+            break
+        end
+        table.insert(out, packTrim(s:sub(start, i - 1)))
+        start = i + #sep
+    end
+    return out
+end
+
+-- lee un archivo de texto: lineas "clave = valor", [secciones] y # comentarios
+function Pack.parseText(text)
+    local entries = {}
+    if type(text) ~= "string" then return entries end
+    local section = nil
+    text = text:gsub("\r", "")
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        line = packTrim(line)
+        local first = line:sub(1, 1)
+        if line ~= "" and first ~= "#" and first ~= ";" then
+            local sec = line:match("^%[(.-)%]$")
+            if sec then
+                section = packTrim(sec)
+            else
+                local k, v = line:match("^(.-)%s*=%s*(.*)$")
+                if k and k ~= "" then
+                    table.insert(entries, { section = section, key = packTrim(k), value = packTrim(v) })
+                else
+                    table.insert(entries, { section = section, key = line, value = "" })
+                end
+            end
+        end
+    end
+    return entries
+end
+
+-- colores: nombre (pink, cyan, red...), #RRGGBB o "r,g,b"
+local PACK_COLOR_NAMES = {
+    pink = Color3.fromRGB(240, 96, 156), red = Color3.fromRGB(235, 64, 64),
+    orange = Color3.fromRGB(255, 150, 50), yellow = Color3.fromRGB(250, 220, 60),
+    green = Color3.fromRGB(60, 220, 110), cyan = Color3.fromRGB(60, 210, 230),
+    blue = Color3.fromRGB(80, 140, 255), purple = Color3.fromRGB(170, 110, 255),
+    white = Color3.fromRGB(245, 240, 243), gray = Color3.fromRGB(170, 160, 168),
+    grey = Color3.fromRGB(170, 160, 168), black = Color3.fromRGB(20, 20, 24),
+}
+
+function Pack.parseColor(v)
+    if typeof(v) == "Color3" then return v end
+    if type(v) ~= "string" then return nil end
+    v = packTrim(v)
+    local named = PACK_COLOR_NAMES[v:lower()]
+    if named then return named end
+    local hex = v:match("^#?(%x%x%x%x%x%x)$")
+    if hex then
+        return Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16))
+    end
+    local r, g, b = v:match("^(%d+)%s*[, ]%s*(%d+)%s*[, ]%s*(%d+)$")
+    if r then
+        return Color3.fromRGB(math.clamp(tonumber(r), 0, 255), math.clamp(tonumber(g), 0, 255), math.clamp(tonumber(b), 0, 255))
+    end
+    return nil
+end
+
+-- colores de la ventana (fondo, paneles, tarjetas) a partir de un color
+function Pack.windowPreset(h)
+    local function shade(c, f) return Color3.new(c.R * f, c.G * f, c.B * f) end
+    local white = Color3.new(1, 1, 1)
+    local card = shade(h, 0.75):Lerp(Color3.fromRGB(80, 80, 80), 0.45)
+    return {
+        Window = shade(h, 0.30), Panel = shade(h, 0.70), Card = card, CardHi = card:Lerp(white, 0.12),
+        Select = h:Lerp(white, 0.08), Stroke = h, Box = card:Lerp(white, 0.15), Track = card:Lerp(white, 0.25),
+    }
+end
+
+-- plantillas: se crean solas si la carpeta no existe
+Pack.templates = {
+    ["LEEME.txt"] = [==[
+=====================================================
+ CARPETA PACK  -  como funciona
+=====================================================
+
+Esta carpeta sirve para cambiar el aspecto del menu SIN tocar el codigo:
+iconos, imagenes, videos, audios, colores, textos, insignias y botones.
+
+DONDE VA
+  workspace/WaguriHub/Pack/
+  (si no existe, el script la crea sola la primera vez que lo ejecutas)
+
+ARCHIVOS DE ESTA CARPETA
+  icons.txt    -> cambia iconos
+  menu.txt     -> cambia el menu (nombres, secciones, textos, botones)
+  media.txt    -> fondo (imagen o video) y audios/videos en lista
+  colors.txt   -> colores de iconos, texto y ventana
+  badges.txt   -> insignias chiquitas en la esquina de un boton
+  media/       -> aqui pones tus imagenes, audios y videos (si no usas ID)
+
+REGLAS PARA ESCRIBIR (en todos los archivos)
+  - Una cosa por linea:   nombre = valor
+  - Las lineas que empiezan con # son notas y se ignoran.
+  - No importa si cambias el archivo con el juego abierto:
+    el menu se actualiza solo en unos 2 segundos
+    (o toca Config > Reload Pack para verlo al instante).
+  - Un valor puede ser:  un ID (solo el numero)  |  un emoji  |  el nombre de un
+    archivo que pusiste en la carpeta media (ej: fondo.png)
+
+-----------------------------------------------------
+ 1) ICONOS  (icons.txt)
+-----------------------------------------------------
+  zap = 123456789            cambia el icono "zap" en TODOS los lugares donde sale
+  all = 123456789            pone el MISMO icono en TODO el menu
+  tab.COMBAT = 123456789     cambia el icono de una pestana
+  section.Silent Aim = 1234  cambia el icono de una seccion
+  button.ROCKET = 123456789  cambia el icono de un boton
+  toggle.Speed Glitch = 1234 cambia el icono que sale dentro del interruptor
+
+  Nombres de pestanas: MAIN, COMBAT, TELEPORT, VISUALS, AUTO FARM, LOCAL,
+  TROLL, MISC, KEYBINDS, CONFIG
+  Los iconos de la barra de arriba (logo, minimizar, cerrar) cambian al
+  volver a ejecutar; todo lo demas se actualiza solo.
+
+-----------------------------------------------------
+ 2) COLORES  (colors.txt)
+-----------------------------------------------------
+  accent = cyan              color de interruptores, sliders y detalles
+  icon   = #FF66AA           color de los iconos
+  text   = white             color de los titulos
+  window = Navy              color de la ventana, paneles y tarjetas
+
+  Se puede usar un nombre (pink, red, orange, yellow, green, cyan, blue,
+  purple, white, gray, black), un codigo #RRGGBB o tres numeros: 255,100,150.
+  Para window tambien sirven: Plum, Black, Navy, Forest, Wine, Slate, Teal,
+  Brown, Purple.
+
+-----------------------------------------------------
+ 3) INSIGNIAS  (badges.txt)
+-----------------------------------------------------
+  Nombre del boton = Texto | color
+  ROCKET = Beta | cyan       sale "Beta" en cian, abajo a la derecha del boton
+  BANG   = Error | red       sale "Error" en rojo
+  ROCKET = none              quita la insignia
+
+-----------------------------------------------------
+ 4) MENU  (menu.txt)  -  solo en el hub
+-----------------------------------------------------
+  Cambiar el nombre de una pestana:
+      tab.COMBAT.name = Combate
+  Cambiar la descripcion de un boton:
+      desc.ROCKET = Lanza un cohete
+
+  Agregar cosas al FINAL de una pestana:
+      [MAIN]
+      section = Mi seccion | zap        (titulo con icono; el icono es opcional)
+      text = Cualquier texto largo que quieras mostrar
+      space = 20                        (deja un espacio)
+      button = Mi boton | Descripcion | toggle      (con interruptor)
+      button = Otro boton | Descripcion | action    (sin interruptor)
+      hide = ROCKET                     (esconde un boton)
+
+  Agregar al INICIO de una pestana:   [MAIN top]
+
+  Crear una pestana nueva:
+      [tab Mi Pestana]
+      icon = 123456789
+      section = Hola
+      text = Esta es mi pestana
+
+-----------------------------------------------------
+ 5) FONDO, VIDEOS Y AUDIOS  (media.txt)
+-----------------------------------------------------
+  Fondo de todo el menu (imagen o video):
+      background.image = fondo.png
+      background.transparency = 0.35     (0 = se ve todo, 1 = no se ve)
+
+  Audios en lista (suena el 1, cuando termina el 2, el 3...):
+      audio = 111111111
+      audio = cancion2.mp3
+      audio = 333333333
+      audio.volume = 0.5
+
+  Con LOOP activado la lista vuelve al 1:  1, 2, 3, 1, 2, 3...
+
+  Nota: los videos y los archivos de la carpeta media dependen de que tu
+  executor los permita. Los ID funcionan en cualquiera.
+
+-----------------------------------------------------
+ 6) CONTROLES DENTRO DEL MENU  (pestana Config)
+-----------------------------------------------------
+  Pack Status        te dice que cosas detecto de esta carpeta
+  Reload Pack        vuelve a leer la carpeta ahora mismo
+  Always Apply Pack  si esta encendido, tus cambios se aplican SIEMPRE, aunque
+                     ejecutes de nuevo o salgas del juego. Apagado = el menu
+                     se ve normal (la carpeta no se borra).
+  Change GUI         boton para tu propio codigo
+  Mute Audio         silencia el audio y el video de la carpeta
+  Audio Volume       volumen del audio
+  Loop Audio / Loop Video   repiten la lista 1, 2, 3, 1...
+  Skip Audio / Skip Video   saltan al siguiente
+  (los controles de audio y video solo aparecen si la carpeta tiene audio o video)
+
+-----------------------------------------------------
+ 7) COMPATIBILIDAD
+-----------------------------------------------------
+  Hub y Loader:  iconos, colores, fondo, video y audio.
+  Solo el Hub:   menu.txt (secciones, textos, botones, pestanas) e insignias.
+]==],
+    ["icons.txt"] = [==[
+# ICONOS - nombre = ID (o emoji)
+# Ejemplos (quita el # para usarlos):
+# zap = 123456789
+# all = 123456789
+# tab.COMBAT = 123456789
+# section.Silent Aim = 123456789
+# button.ROCKET = 123456789
+# toggle.Speed Glitch = 123456789
+]==],
+    ["menu.txt"] = [==[
+# MENU - nombres, secciones, textos y botones (solo hub)
+# Ejemplos (quita el # para usarlos):
+# tab.COMBAT.name = Combate
+# desc.ROCKET = Lanza un cohete
+#
+# [MAIN]
+# section = Mi seccion | zap
+# text = Un texto cualquiera
+# space = 20
+# button = Mi boton | Una descripcion | toggle
+# button = Otro boton | Otra descripcion | action
+#
+# [tab Mi Pestana]
+# icon = 123456789
+# section = Hola
+# text = Esta es mi pestana nueva
+]==],
+    ["media.txt"] = [==[
+# FONDO, VIDEOS Y AUDIOS
+# Ejemplos (quita el # para usarlos):
+# background.image = fondo.png
+# background.transparency = 0.35
+# audio = 111111111
+# audio = cancion2.mp3
+# audio = 333333333
+# audio.volume = 0.5
+]==],
+    ["colors.txt"] = [==[
+# COLORES - accent / icon / text / window
+# Ejemplos (quita el # para usarlos):
+# accent = cyan
+# icon = #FF66AA
+# text = white
+# window = Navy
+]==],
+    ["badges.txt"] = [==[
+# INSIGNIAS - Nombre del boton = Texto | color
+# Ejemplos (quita el # para usarlos):
+# ROCKET = Beta | cyan
+# BANG = Error | red
+]==],
+}
+
+function Pack.ensureFolder()
+    if not packHasFiles() then return false end
+    pcall(function()
+        if not isfolder(PACK_ROOT) then makefolder(PACK_ROOT) end
+        if not isfolder(PACK_FOLDER) then makefolder(PACK_FOLDER) end
+        if not isfolder(PACK_FOLDER .. "/media") then makefolder(PACK_FOLDER .. "/media") end
+        for name, text in pairs(Pack.templates) do
+            local path = PACK_FOLDER .. "/" .. name
+            if not isfile(path) then writefile(path, text) end
+        end
+    end)
+    return true
+end
+
+function Pack.readFile(name)
+    if genv.WAGURI_PACK_FILES and genv.WAGURI_PACK_FILES[name .. ".txt"] ~= nil then
+        return tostring(genv.WAGURI_PACK_FILES[name .. ".txt"])
+    end
+    if packHasFiles() then
+        local ok, text = pcall(function()
+            local path = PACK_FOLDER .. "/" .. name .. ".txt"
+            if isfile(path) then return readfile(path) end
+            return nil
+        end)
+        if ok then return text end
+    end
+    return nil
+end
+
+-- numero / rbxassetid / nombre de archivo dentro de media/  ->  contenido que Roblox entiende
+function Pack.resolveAsset(value)
+    value = packTrim(value)
+    if value == "" then return nil end
+    if value:match("^%d+$") then return "rbxassetid://" .. value end
+    if value:find("^rbxassetid://") or value:find("^rbxasset://") then return value end
+    local getter = getcustomasset or getsynasset
+    if getter and isfile then
+        local path = PACK_FOLDER .. "/media/" .. value
+        local okFile, exists = pcall(isfile, path)
+        if okFile and exists then
+            local ok, res = pcall(getter, path)
+            if ok then return res end
+        end
+    end
+    return nil
+end
+
+-- icono: emoji, ID, o una imagen (png/jpg/webp) que esta en media/
+local function packIconValue(v)
+    v = packTrim(v)
+    if v == "" then return nil end
+    local ext = v:match("%.(%w+)$")
+    if ext then
+        ext = ext:lower()
+        if ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" then
+            local asset = Pack.resolveAsset(v)
+            if asset then return asset end
+        end
+    end
+    return v
+end
+Pack.iconValue = packIconValue
+
+local function packUserPath()
+    return PACK_ROOT .. "/" .. tostring(LocalPlayer.UserId) .. "/_user.json"
+end
+
+-- ajustes guardados de este usuario (loop, silencio, volumen, "siempre aplicar")
+function Pack.loadCustom()
+    Pack.custom = {}
+    local raw
+    if packHasFiles() then
+        pcall(function()
+            if isfile(packUserPath()) then raw = readfile(packUserPath()) end
+        end)
+    elseif genv.WAGURI_MEM then
+        raw = genv.WAGURI_MEM[packUserPath()]
+    end
+    if raw then
+        local ok, data = pcall(function() return PackHttp:JSONDecode(raw) end)
+        if ok and type(data) == "table" and type(data.custom) == "table" then
+            Pack.custom = data.custom
+        end
+    end
+    Pack.enabled = Pack.custom.always ~= false
+end
+
+function Pack.clear()
+    Pack.iconAll = nil
+    Pack.iconNames, Pack.iconTab, Pack.iconSection, Pack.iconButton, Pack.iconToggle = {}, {}, {}, {}, {}
+    Pack.colors, Pack.badges, Pack.menuEntries = {}, {}, {}
+    Pack.media = { audios = {}, videos = {} }
+end
+
+function Pack.parseAll()
+    Pack.clear()
+
+    -- icons.txt
+    for _, e in ipairs(Pack.parseText(Pack.raw.icons)) do
+        local value = packIconValue(e.value)
+        if value then
+            if e.key:lower() == "all" then
+                Pack.iconAll = value
+            else
+                local group, name = e.key:match("^(%a+)%.(.+)$")
+                group = group and group:lower()
+                if group == "tab" then Pack.iconTab[name:upper()] = value
+                elseif group == "section" then Pack.iconSection[name] = value
+                elseif group == "button" then Pack.iconButton[name] = value
+                elseif group == "toggle" then Pack.iconToggle[name] = value
+                else Pack.iconNames[e.key] = value end
+            end
+        end
+    end
+
+    -- colors.txt
+    for _, e in ipairs(Pack.parseText(Pack.raw.colors)) do
+        Pack.colors[e.key:lower()] = e.value
+    end
+
+    -- badges.txt   (Boton = Texto | color)
+    for _, e in ipairs(Pack.parseText(Pack.raw.badges)) do
+        local v = e.value
+        if v == "" or v:lower() == "none" or v:lower() == "off" then
+            Pack.badges[e.key] = false
+        else
+            local parts = Pack.split(v, "|")
+            local color = "cyan"
+            if parts[2] and parts[2] ~= "" then color = parts[2] end
+            Pack.badges[e.key] = { text = parts[1], color = color }
+        end
+    end
+
+    -- menu.txt (lo aplica el hub)
+    Pack.menuEntries = Pack.parseText(Pack.raw.menu)
+
+    -- media.txt
+    local m = { audios = {}, videos = {}, image = nil, transparency = 0.35 }
+    for _, e in ipairs(Pack.parseText(Pack.raw.media)) do
+        local k, v = e.key:lower(), e.value
+        if k == "audio" then
+            if v ~= "" then table.insert(m.audios, v) end
+        elseif k == "video" or k == "background.video" then
+            -- video desactivado: se ignora
+        elseif k == "background.image" or k == "image" then
+            if v ~= "" then m.image = v end
+        elseif k == "background.transparency" then
+            m.transparency = math.clamp(tonumber(v) or 0.35, 0, 1)
+        elseif k == "audio.loop" then
+            m.audioLoop = Pack.toBool(v, false)
+        elseif k == "video.loop" then
+            m.videoLoop = Pack.toBool(v, true)
+        elseif k == "audio.volume" then
+            m.audioVolume = math.clamp(tonumber(v) or 0.5, 0, 1)
+        elseif k == "video.volume" then
+            m.videoVolume = math.clamp(tonumber(v) or 0.5, 0, 1)
+        end
+    end
+    Pack.media = m
+end
+
+function Pack.load()
+    Pack.ensureFolder()
+    for _, name in ipairs(PACK_FILES) do
+        Pack.raw[name] = Pack.readFile(name) or ""
+    end
+    Pack.sig = table.concat({ Pack.raw.icons or "", Pack.raw.menu or "", Pack.raw.media or "", Pack.raw.colors or "", Pack.raw.badges or "" }, "\n#--#\n")
+    if Pack.enabled then
+        Pack.parseAll()
+    else
+        Pack.clear()
+    end
+end
+
+-- cada icono que se crea pasa por aqui (icons.txt: "all" y cambios por nombre)
+local ICON_NAME_BY_VALUE = {}
+for iconName, iconValue in pairs(ICONS) do
+    if ICON_NAME_BY_VALUE[iconValue] == nil then ICON_NAME_BY_VALUE[iconValue] = iconName end
+end
+
+local packResolve = function(spec)
+    if type(spec) ~= "string" or spec == "" then return spec end
+    if Pack.iconAll then return Pack.iconAll end
+    local name = ICON_NAME_BY_VALUE[spec]
+    if name and Pack.iconNames[name] then return Pack.iconNames[name] end
+    return spec
+end
+
+Pack.loadCustom()
+Pack.load()
+
+local function iconSpec(spec)
+    if type(spec) ~= "string" or spec == "" then return nil end
+    if string.match(spec, "^%d+$") then
+        return "image", "rbxassetid://" .. spec
+    end
+    if string.find(spec, "^rbxassetid://") or string.find(spec, "^rbxasset://") then
+        return "image", spec
+    end
+    return "text", spec
+end
+
+-- Crea un icono (imagen o emoji)
+local function makeIcon(parent, spec, size, pos, color)
+    spec = packResolve(spec)
+    local kind, value = iconSpec(spec)
+    if not kind then return nil end
+
+    if kind == "image" then
+        local img = Instance.new("ImageLabel")
+        img.BackgroundTransparency = 1
+        img.Size = UDim2.new(0, size, 0, size)
+        img.Position = pos
+        img.Image = value
+        img.ScaleType = Enum.ScaleType.Fit
+        img.ImageColor3 = ICON_TINT and (color or C.Icon) or Color3.new(1, 1, 1)
+        img.Parent = parent
+        if ICON_TINT and not color then reg(img, "ImageColor3", "icon") end
+        return img
+    end
+
+    local t = Instance.new("TextLabel")
+    t.BackgroundTransparency = 1
+    t.Size = UDim2.new(0, size, 0, size)
+    t.Position = pos
+    t.Text = value
+    t.TextColor3 = color or C.Icon
+    t.Font = Enum.Font.GothamBold
+    t.TextSize = math.floor(size * 0.8)
+    t.Parent = parent
+    if not color then reg(t, "TextColor3", "icon") end
+    return t
+end
+
+local function corner(obj, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r)
+    c.Parent = obj
+    return c
+end
+
+local function stroke(obj, color, thickness)
+    local s = Instance.new("UIStroke")
+    s.Color = color
+    s.Thickness = thickness or 1
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = obj
+    return s
+end
+
+local function textHeight(text, size, font, width)
+    if not text or text == "" then return 0 end
+    return TextService:GetTextSize(text, size, font, Vector2.new(math.max(40, width), 3000)).Y
+end
+
+local function copyToClipboard(text)
+    if setclipboard and text and text ~= "" then
+        pcall(setclipboard, text)
+        return true
+    end
+    return false
+end
+
+-- Arrastrar (PC + móvil). onTap se llama si fue un toque sin mover.
+local function makeDraggable(target, handle, onTap)
+    local dragging = false
+    local dragStart, startPos, activeInput
+    local moved = 0
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = target.Position
+            activeInput = input
+            moved = 0
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if onTap and moved < 6 then
+                        onTap()
+                    end
+                end
+            end)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (
+            input.UserInputType == Enum.UserInputType.MouseMovement
+            or input == activeInput
+        ) then
+            local delta = input.Position - dragStart
+            moved = math.max(moved, math.abs(delta.X) + math.abs(delta.Y))
+            target.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+--==================================================
+-- BORRAR GUI ANTERIOR + CREAR SCREENGUI
+--==================================================
+
+local function destroyOld()
+    local places = {}
+    pcall(function() if gethui then table.insert(places, gethui()) end end)
+    pcall(function() table.insert(places, game:GetService("CoreGui")) end)
+    table.insert(places, PlayerGui)
+    for _, p in ipairs(places) do
+        pcall(function()
+            local old = p:FindFirstChild("WAGURI_HUB")
+            if old then old:Destroy() end
+        end)
+    end
+end
+destroyOld()
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "WAGURI_HUB"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 999999
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+do
+    local ok = false
+    if gethui then
+        ok = pcall(function() screenGui.Parent = gethui() end)
+    end
+    if not ok or not screenGui.Parent then
+        ok = pcall(function() screenGui.Parent = game:GetService("CoreGui") end)
+    end
+    if not ok or not screenGui.Parent then
+        screenGui.Parent = PlayerGui
+    end
+end
+
+--==================================================
+-- ANIMACION DE ABRIR / CERRAR (pop con UIScale)
+--==================================================
+local Anim = { busy = false }
+
+function Anim.scale(frame)
+    local s = frame:FindFirstChild("PopScale")
+    if not s then
+        s = Instance.new("UIScale")
+        s.Name = "PopScale"
+        s.Parent = frame
+    end
+    return s
+end
+
+function Anim.show(frame)
+    local s = Anim.scale(frame)
+    s.Scale = 0.85
+    frame.Visible = true
+    game:GetService("TweenService"):Create(s, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end
+
+function Anim.hide(frame, done)
+    local s = Anim.scale(frame)
+    local tw = game:GetService("TweenService"):Create(s, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0 })
+    tw.Completed:Connect(function()
+        frame.Visible = false
+        s.Scale = 1
+        if done then done() end
+    end)
+    tw:Play()
+end
+
+-- cierra todo con animacion (ventana o pildora, la que se vea)
+function Anim.close(gui, main, pillObj)
+    if Anim.closing then return end
+    Anim.closing = true
+    local f = (main and main.Visible and main) or (pillObj and pillObj.Visible and pillObj) or nil
+    if f then
+        Anim.hide(f, function() gui:Destroy() end)
+    else
+        gui:Destroy()
+    end
+end
+
+--==================================================
+-- NOTIFICACIONES
+--==================================================
+
+local toastHolder = Instance.new("Frame")
+toastHolder.Name = "Toasts"
+toastHolder.Parent = screenGui
+toastHolder.BackgroundTransparency = 1
+toastHolder.AnchorPoint = Vector2.new(1, 0)
+toastHolder.Position = UDim2.new(1, -12, 0, 56)
+toastHolder.Size = UDim2.new(0, 270, 1, -70)
+toastHolder.ZIndex = 60
+
+do
+    local list = Instance.new("UIListLayout")
+    list.Parent = toastHolder
+    list.Padding = UDim.new(0, 8)
+    list.SortOrder = Enum.SortOrder.LayoutOrder
+end
+
+local toastOrder = 0
+
+local function toast(title, message, icon, duration)
+    toastOrder = toastOrder + 1
+
+    local mh = math.max(16, textHeight(message, 11, Enum.Font.Gotham, 186))
+
+    local t = Instance.new("Frame")
+    t.Parent = toastHolder
+    t.LayoutOrder = toastOrder
+    t.Size = UDim2.new(1, 0, 0, math.max(56, 32 + mh + 10))
+    t.BackgroundColor3 = Color3.fromRGB(40, 24, 36)
+    t.BorderSizePixel = 0
+    t.ZIndex = 60
+    corner(t, 14)
+    stroke(t, C.Stroke, 1)
+
+    makeIcon(t, icon, 24, UDim2.new(0, 14, 0.5, -12), C.Text)
+
+    local tl = Instance.new("TextLabel")
+    tl.Parent = t
+    tl.BackgroundTransparency = 1
+    tl.Position = UDim2.new(0, 48, 0, 9)
+    tl.Size = UDim2.new(1, -84, 0, 16)
+    tl.Text = title
+    tl.TextColor3 = C.Text
+    tl.Font = Enum.Font.GothamBold
+    tl.TextSize = 14
+    tl.TextXAlignment = Enum.TextXAlignment.Left
+    tl.TextTruncate = Enum.TextTruncate.AtEnd
+    tl.ZIndex = 61
+
+    local ml = Instance.new("TextLabel")
+    ml.Parent = t
+    ml.BackgroundTransparency = 1
+    ml.Position = UDim2.new(0, 48, 0, 28)
+    ml.Size = UDim2.new(1, -84, 0, mh)
+    ml.Text = message
+    ml.TextColor3 = C.Sub
+    ml.Font = Enum.Font.Gotham
+    ml.TextSize = 11
+    ml.TextWrapped = true
+    ml.TextXAlignment = Enum.TextXAlignment.Left
+    ml.TextYAlignment = Enum.TextYAlignment.Top
+    ml.ZIndex = 61
+
+    local x = Instance.new("TextButton")
+    x.Parent = t
+    x.BackgroundTransparency = 1
+    x.Position = UDim2.new(1, -32, 0, 6)
+    x.Size = UDim2.new(0, 26, 0, 26)
+    x.Text = ""
+    makeIcon(x, ICONS.x, 12, UDim2.new(0.5, -6, 0.5, -6), C.Sub)
+    x.TextColor3 = C.Sub
+    x.Font = Enum.Font.GothamBold
+    x.TextSize = 12
+    x.ZIndex = 62
+    x.MouseButton1Click:Connect(function()
+        t:Destroy()
+    end)
+
+    task.delay(duration or 5, function()
+        if t and t.Parent then t:Destroy() end
+    end)
+end
+
+--==================================================
+-- VENTANA PRINCIPAL (tamaño según pantalla: PC o móvil)
+--==================================================
+
+local viewport = (Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize) or Vector2.new(1280, 720)
+local START_W = math.clamp(math.floor(viewport.X * 0.92), 300, 540)
+local START_H = math.clamp(math.floor(viewport.Y * 0.85), 230, 350)
+local LEFT_W = (START_W < 430) and 112 or 150
+local TOP_H = 50
+
+mainFrame = Instance.new("Frame")
+mainFrame.Name = "Main"
+mainFrame.Parent = screenGui
+mainFrame.Size = UDim2.new(0, START_W, 0, START_H)
+mainFrame.Position = UDim2.new(0.5, -START_W / 2, 0.5, -START_H / 2)
+mainFrame.BackgroundColor3 = C.Window
+mainFrame.BackgroundTransparency = (tonumber(genv.BackgroundTransparency) or 30) / 100
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+corner(mainFrame, 14)
+reg(stroke(mainFrame, C.Stroke, 1), "Color", "stroke")
+reg(mainFrame, "BackgroundColor3", "window")
+
+-- Barra superior
+local titleBar = Instance.new("Frame")
+titleBar.Name = "TitleBar"
+titleBar.Parent = mainFrame
+titleBar.Size = UDim2.new(1, 0, 0, TOP_H)
+titleBar.BackgroundTransparency = 1
+titleBar.Active = true
+
+makeIcon(mainFrame, HUB_LOGO, 26, UDim2.new(0, 14, 0, 12))
+
+local titleLabel0 = Instance.new("TextLabel")
+titleLabel0.Parent = mainFrame
+titleLabel0.BackgroundTransparency = 1
+titleLabel0.Position = UDim2.new(0, 50, 0, 7)
+titleLabel0.Size = UDim2.new(0, 220, 0, 20)
+titleLabel0.Text = HUB_TITLE
+titleLabel0.TextColor3 = C.Text
+titleLabel0.Font = Enum.Font.GothamBold
+titleLabel0.TextSize = 14
+titleLabel0.TextXAlignment = Enum.TextXAlignment.Left
+reg(titleLabel0, "TextColor3", "text")
+
+local subtitleLabel0 = Instance.new("TextLabel")
+subtitleLabel0.Parent = mainFrame
+subtitleLabel0.BackgroundTransparency = 1
+subtitleLabel0.Position = UDim2.new(0, 50, 0, 27)
+subtitleLabel0.Size = UDim2.new(0, 220, 0, 14)
+subtitleLabel0.Text = HUB_SUBTITLE
+subtitleLabel0.TextColor3 = C.Sub
+subtitleLabel0.Font = Enum.Font.Gotham
+subtitleLabel0.TextSize = 10
+subtitleLabel0.TextXAlignment = Enum.TextXAlignment.Left
+
+do
+    local tw = TextService:GetTextSize(HUB_TITLE, 14, Enum.Font.GothamBold, Vector2.new(1000, 20)).X
+    local badge = Instance.new("Frame")
+    badge.Parent = mainFrame
+    badge.Position = UDim2.new(0, 50 + tw + 10, 0, 8)
+    badge.Size = UDim2.new(0, 62, 0, 20)
+    badge.BackgroundColor3 = C.Green
+    badge.BorderSizePixel = 0
+    corner(badge, 10)
+
+    makeIcon(badge, BADGE_ICON, 12, UDim2.new(0, 7, 0.5, -6), Color3.new(0, 0, 0))
+
+    local bl = Instance.new("TextLabel")
+    bl.Parent = badge
+    bl.BackgroundTransparency = 1
+    bl.Position = UDim2.new(0, 22, 0, 0)
+    bl.Size = UDim2.new(1, -26, 1, 0)
+    bl.Text = HUB_VERSION
+    bl.TextColor3 = Color3.fromRGB(0, 0, 0)
+    bl.Font = Enum.Font.GothamBold
+    bl.TextSize = 10
+    bl.TextXAlignment = Enum.TextXAlignment.Left
+end
+
+local function windowButton(icon, xFromRight)
+    local b = Instance.new("TextButton")
+    b.Parent = mainFrame
+    b.Size = UDim2.new(0, 28, 0, 28)
+    b.Position = UDim2.new(1, xFromRight, 0, 11)
+    b.BackgroundTransparency = 1
+    b.Text = ""
+    b.AutoButtonColor = false
+    makeIcon(b, icon, 16, UDim2.new(0.5, -8, 0.5, -8))
+    return b
+end
+
+local minimizeButton = windowButton(ICONS.minus, -92)
+local maximizeButton = windowButton(ICONS.maximize, -62)
+local closeButton    = windowButton(ICONS.x, -32)
+
+-- Sidebar (izquierda)
+local leftFrame = Instance.new("ScrollingFrame")
+leftFrame.Name = "Left"
+leftFrame.Parent = mainFrame
+leftFrame.Size = UDim2.new(0, LEFT_W, 1, -(TOP_H + 14))
+leftFrame.Position = UDim2.new(0, 0, 0, TOP_H)
+leftFrame.BackgroundTransparency = 1
+leftFrame.BorderSizePixel = 0
+leftFrame.ScrollBarThickness = 0
+leftFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+leftFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+
+-- Panel redondeado (derecha)
+local panel = Instance.new("Frame")
+panel.Name = "Panel"
+panel.Parent = mainFrame
+panel.Position = UDim2.new(0, LEFT_W + 2, 0, TOP_H + 2)
+panel.Size = UDim2.new(1, -(LEFT_W + 2 + 10), 1, -(TOP_H + 2 + 16))
+panel.BackgroundColor3 = C.Panel
+reg(panel, "BackgroundColor3", "panel")
+panel.BackgroundTransparency = 0.55
+panel.BorderSizePixel = 0
+panel.ClipsDescendants = true
+corner(panel, 12)
+
+local rightFrame = Instance.new("ScrollingFrame")
+rightFrame.Name = "Right"
+rightFrame.Parent = panel
+rightFrame.Size = UDim2.new(1, 0, 1, 0)
+rightFrame.BackgroundTransparency = 1
+rightFrame.BorderSizePixel = 0
+rightFrame.ScrollBarThickness = 2
+rightFrame.ScrollBarImageColor3 = C.Pink
+reg(rightFrame, "ScrollBarImageColor3", "accent")
+rightFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+rightFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+
+do
+    local padding = Instance.new("UIPadding")
+    padding.PaddingTop = UDim.new(0, 8)
+    padding.PaddingBottom = UDim.new(0, 12)
+    padding.Parent = rightFrame
+end
+
+-- Barrita de abajo = redimensionar la ventana
+local currentRender = nil
+
+local grip = Instance.new("Frame")
+grip.Name = "Grip"
+grip.Parent = mainFrame
+grip.Position = UDim2.new(0.5, -50, 1, -16)
+grip.Size = UDim2.new(0, 100, 0, 16)
+grip.BackgroundTransparency = 1
+grip.Active = true
+grip.ZIndex = 10
+
+do
+    local bar = Instance.new("Frame")
+    bar.Parent = grip
+    bar.Position = UDim2.new(0.5, -30, 0, 8)
+    bar.Size = UDim2.new(0, 60, 0, 3)
+    bar.BackgroundColor3 = Color3.new(1, 1, 1)
+    bar.BackgroundTransparency = 0.45
+    bar.BorderSizePixel = 0
+    bar.ZIndex = 10
+    corner(bar, 2)
+
+    local dragging = false
+    local dragStart, startSize, activeInput
+
+    grip.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            activeInput = input
+            startSize = Vector2.new(mainFrame.AbsoluteSize.X, mainFrame.AbsoluteSize.Y)
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if currentRender then currentRender() end
+                end
+            end)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (
+            input.UserInputType == Enum.UserInputType.MouseMovement
+            or input == activeInput
+        ) then
+            local delta = input.Position - dragStart
+            mainFrame.Size = UDim2.new(
+                0, math.max(300, startSize.X + delta.X),
+                0, math.max(220, startSize.Y + delta.Y)
+            )
+        end
+    end)
+end
+
+-- Arrastrar la ventana desde la barra superior
+makeDraggable(mainFrame, titleBar, nil)
+
+--==================================================
+-- PÍLDORA (cuando está minimizado)
+--==================================================
+
+local pill = Instance.new("TextButton")
+pill.Name = "Pill"
+pill.Parent = screenGui
+pill.Size = UDim2.new(0, 240, 0, 38)
+pill.Position = UDim2.new(0.5, -120, 0, 8)
+pill.BackgroundColor3 = Color3.fromRGB(24, 12, 20)
+pill.Text = ""
+pill.AutoButtonColor = false
+pill.Visible = false
+pill.ZIndex = 70
+corner(pill, 19)
+
+do
+    local ps = stroke(pill, Color3.new(1, 1, 1), 1.5)
+    local grad = Instance.new("UIGradient")
+    grad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(120, 200, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 96, 156)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 110, 255)),
+    })
+    grad.Parent = ps
+end
+
+makeIcon(pill, PILL_ICON_1, 24, UDim2.new(0, 10, 0.5, -12))
+makeIcon(pill, PILL_ICON_2, 24, UDim2.new(0, 44, 0.5, -12))
+
+local pillLabel = Instance.new("TextLabel")
+pillLabel.Parent = pill
+pillLabel.BackgroundTransparency = 1
+pillLabel.Position = UDim2.new(0, 80, 0, 0)
+pillLabel.Size = UDim2.new(1, -90, 1, 0)
+pillLabel.Text = HUB_TITLE
+pillLabel.TextColor3 = C.Text
+pillLabel.Font = Enum.Font.GothamMedium
+pillLabel.TextSize = 15
+pillLabel.TextXAlignment = Enum.TextXAlignment.Left
+pillLabel.ZIndex = 71
+reg(pillLabel, "TextColor3", "text")
+
+local function setMinimized(state)
+    if Anim.busy then return end
+    Anim.busy = true
+    if state then
+        Anim.hide(mainFrame, function()
+            Anim.show(pill)
+            Anim.busy = false
+        end)
+    else
+        Anim.hide(pill, function()
+            Anim.show(mainFrame)
+            Anim.busy = false
+        end)
+    end
+end
+
+-- Tocar la píldora = restaurar | arrastrarla = moverla
+makeDraggable(pill, pill, function()
+    setMinimized(false)
+end)
+
+minimizeButton.MouseButton1Click:Connect(function()
+    setMinimized(true)
+end)
+
+-- Maximizar / restaurar
+local maximized = false
+local savedSize, savedPos
+
+maximizeButton.MouseButton1Click:Connect(function()
+    maximized = not maximized
+    if maximized then
+        savedSize = mainFrame.Size
+        savedPos = mainFrame.Position
+        mainFrame.Size = UDim2.new(0.92, 0, 0.88, 0)
+        mainFrame.Position = UDim2.new(0.04, 0, 0.06, 0)
+    else
+        if savedSize then mainFrame.Size = savedSize end
+        if savedPos then mainFrame.Position = savedPos end
+    end
+    task.defer(function()
+        task.wait()
+        if currentRender then currentRender() end
+    end)
+end)
+
+local closeDialog = nil
+
+local function askClose()
+    local P = CLOSE_CONFIRM
+    if not P or not P.enabled then
+        Anim.close(screenGui, mainFrame, pill)
+        return
+    end
+    if closeDialog and closeDialog.Parent then return end
+
+    local dlg = Instance.new("Frame")
+    dlg.Name = "CloseDialog"
+    dlg.Parent = screenGui
+    dlg.AnchorPoint = Vector2.new(0.5, 0.5)
+    dlg.Position = UDim2.new(0.5, 0, 0.5, 0)
+    dlg.Size = UDim2.new(0, math.clamp(math.floor(viewport.X * 0.8), 260, 340), 0, 150)
+    dlg.BackgroundColor3 = Color3.fromRGB(34, 12, 28)
+    dlg.BorderSizePixel = 0
+    dlg.ZIndex = 95
+    corner(dlg, 16)
+    stroke(dlg, C.Stroke, 1)
+    closeDialog = dlg
+
+    local t = Instance.new("TextLabel")
+    t.Parent = dlg
+    t.BackgroundTransparency = 1
+    t.Position = UDim2.new(0, 18, 0, 14)
+    t.Size = UDim2.new(1, -36, 0, 22)
+    t.Text = P.title
+    t.TextColor3 = Color3.new(1, 1, 1)
+    t.Font = Enum.Font.GothamBold
+    t.TextSize = 16
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.ZIndex = 96
+
+    local body = Instance.new("TextLabel")
+    body.Parent = dlg
+    body.BackgroundTransparency = 1
+    body.Position = UDim2.new(0, 18, 0, 42)
+    body.Size = UDim2.new(1, -36, 0, 48)
+    body.Text = P.text
+    body.TextColor3 = Color3.fromRGB(225, 212, 220)
+    body.Font = Enum.Font.Gotham
+    body.TextSize = 13
+    body.TextWrapped = true
+    body.TextXAlignment = Enum.TextXAlignment.Left
+    body.TextYAlignment = Enum.TextYAlignment.Top
+    body.ZIndex = 96
+
+    local function dlgButton(text, color, xScale, xOffset)
+        local b = Instance.new("TextButton")
+        b.Parent = dlg
+        b.AnchorPoint = Vector2.new(0, 1)
+        b.Position = UDim2.new(xScale, xOffset, 1, -14)
+        b.Size = UDim2.new(0.5, -22, 0, 38)
+        b.BackgroundColor3 = color
+        b.BorderSizePixel = 0
+        b.AutoButtonColor = false
+        b.Text = text
+        b.TextColor3 = Color3.new(1, 1, 1)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 13
+        b.ZIndex = 96
+        corner(b, 10)
+        return b
+    end
+
+    local cancel = dlgButton(P.cancelText, Color3.fromRGB(50, 22, 42), 0, 14)
+    local confirm = dlgButton(P.confirmText, Color3.fromRGB(112, 28, 72), 0.5, 8)
+
+    cancel.MouseButton1Click:Connect(function()
+        dlg:Destroy()
+        closeDialog = nil
+    end)
+
+    confirm.MouseButton1Click:Connect(function()
+        Anim.close(screenGui, mainFrame, pill)
+    end)
+end
+
+closeButton.MouseButton1Click:Connect(askClose)
+
+-- Right Ctrl (PC): mostrar / ocultar todo
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.RightControl then
+        if Anim.busy then return end
+        if screenGui.Enabled then
+            local f = (mainFrame.Visible and mainFrame) or (pill.Visible and pill) or nil
+            if f then
+                Anim.busy = true
+                Anim.hide(f, function()
+                    screenGui.Enabled = false
+                    Anim.last = f
+                    Anim.busy = false
+                end)
+            else
+                screenGui.Enabled = false
+            end
+        else
+            screenGui.Enabled = true
+            if Anim.last then
+                Anim.show(Anim.last)
+                Anim.last = nil
+            end
+        end
+    end
+end)
+
+--==================================================
+-- BOTÓN IZQUIERDO (MENÚ)  [igual que SBS]
+--==================================================
+
+local currentMenuButton = nil
+local menuButtons = {}
+
+local function styleMenuButton(b, selected)
+    b.BackgroundTransparency = selected and 0.1 or 1
+    b.TextColor3 = selected and C.Text or Color3.fromRGB(205, 192, 200)
+end
+
+local function createMenuButton(parent, menuKey, y, callback)
+    local b = Instance.new("TextButton")
+    b.Parent = parent
+    b.Size = UDim2.new(1, -16, 0, 32)
+    b.Position = UDim2.new(0, 8, 0, y)
+    b.Text = menuNames[menuKey] or menuKey
+    b.BackgroundColor3 = C.Select
+    b.BackgroundTransparency = 1
+    b.BorderSizePixel = 0
+    b.AutoButtonColor = false
+    b.Font = Enum.Font.GothamMedium
+    b.TextSize = 13
+    b.TextXAlignment = Enum.TextXAlignment.Left
+    b.TextColor3 = Color3.fromRGB(205, 192, 200)
+    corner(b, 8)
+
+    local pad = Instance.new("UIPadding")
+    pad.PaddingLeft = UDim.new(0, 38)
+    pad.Parent = b
+
+    table.insert(menuButtons, b)
+    makeIcon(b, leftMenuIcons[menuKey], 18, UDim2.new(0, -28, 0.5, -9))
+
+    local function selectMenu()
+        if currentMenuButton and currentMenuButton ~= b then
+            styleMenuButton(currentMenuButton, false)
+        end
+        styleMenuButton(b, true)
+        currentMenuButton = b
+        callback()
+    end
+
+    b.MouseButton1Click:Connect(selectMenu)
+    return b, selectMenu
+end
+
+--==================================================
+-- GUARDADO POR USUARIO + COLORES
+--   Cada usuario (UserId) tiene su propia carpeta:
+--   workspace/WaguriHub/<UserId>/
+--     _user.json   -> su tema (colores), se guarda solo
+--     <nombre>.json -> las configs que guarde con "Save Config"
+--   Si el executor no tiene writefile, se guarda solo mientras dure la sesión.
+--==================================================
+
+local HttpService = game:GetService("HttpService")
+
+local ROOT_FOLDER = "WaguriHub"
+local USER_FOLDER = ROOT_FOLDER .. "/" .. tostring(LocalPlayer.UserId)
+
+genv.WAGURI_MEM = genv.WAGURI_MEM or {}
+
+local function hasFiles()
+    return writefile ~= nil and readfile ~= nil and isfile ~= nil
+        and isfolder ~= nil and makefolder ~= nil
+end
+
+local function ensureFolders()
+    if not hasFiles() then return false end
+    local ok = pcall(function()
+        if not isfolder(ROOT_FOLDER) then makefolder(ROOT_FOLDER) end
+        if not isfolder(USER_FOLDER) then makefolder(USER_FOLDER) end
+    end)
+    return ok
+end
+
+local function filePath(name)
+    return USER_FOLDER .. "/" .. name .. ".json"
+end
+
+-- devuelve ok, guardadoEnArchivo
+local function writeJson(name, data)
+    local okEncode, text = pcall(function() return HttpService:JSONEncode(data) end)
+    if not okEncode then return false, false end
+
+    if hasFiles() and ensureFolders() then
+        local ok = pcall(function() writefile(filePath(name), text) end)
+        return ok, true
+    end
+
+    genv.WAGURI_MEM[filePath(name)] = text
+    return true, false
+end
+
+local function readJson(name)
+    local raw
+    if hasFiles() then
+        pcall(function()
+            if isfile(filePath(name)) then raw = readfile(filePath(name)) end
+        end)
+    else
+        raw = genv.WAGURI_MEM[filePath(name)]
+    end
+    if not raw then return nil end
+
+    local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if ok then return data end
+    return nil
+end
+
+local function deleteJson(name)
+    if hasFiles() and delfile then
+        local deleted = false
+        pcall(function()
+            if isfile(filePath(name)) then
+                delfile(filePath(name))
+                deleted = true
+            end
+        end)
+        return deleted
+    end
+    local had = genv.WAGURI_MEM[filePath(name)] ~= nil
+    genv.WAGURI_MEM[filePath(name)] = nil
+    return had
+end
+
+local function listConfigs()
+    local names = {}
+    if hasFiles() and listfiles then
+        pcall(function()
+            if isfolder(USER_FOLDER) then
+                for _, path in ipairs(listfiles(USER_FOLDER)) do
+                    local n = tostring(path):match("([^/\\]+)%.json$")
+                    if n and n ~= "_user" then table.insert(names, n) end
+                end
+            end
+        end)
+    else
+        local prefix = USER_FOLDER .. "/"
+        for key in pairs(genv.WAGURI_MEM) do
+            if string.sub(key, 1, #prefix) == prefix then
+                local n = key:match("([^/]+)%.json$")
+                if n and n ~= "_user" then table.insert(names, n) end
+            end
+        end
+    end
+    table.sort(names)
+    return names
+end
+
+local function cleanName(n)
+    n = tostring(n or "")
+    n = (n:gsub("[^%w_%-]", ""))
+    if n == "" then n = "default" end
+    return n
+end
+
+-- ---------- Tema (colores) ----------
+
+local themeKeys = { accent = "ThemeAccent", icon = "ThemeIcon", text = "ThemeText", window = "ThemeWindow" }
+
+local function setThemeColor(kind, name)
+    if kind == "window" then
+        local wp = name and windowPresets[name]
+        if not wp and name then
+            local col = Pack.parseColor(name)
+            if col then wp = Pack.windowPreset(col) end
+        end
+        if not wp then return false end
+        for k, v in pairs(wp) do
+            C[k] = v
+        end
+    else
+        local col = name and (presetMap[name] or Pack.parseColor(name))
+        if not col then return false end
+        if kind == "accent" then
+            C.Pink = col
+        elseif kind == "icon" then
+            C.Icon = col
+        else
+            C.Text = col
+        end
+    end
+    genv[themeKeys[kind]] = name
+    return true
+end
+
+local function applyTheme()
+    local alive = {}
+    for _, r in ipairs(themed) do
+        if r.obj and r.obj.Parent then
+            local col = C.Text
+            if r.role == "accent" then col = C.Pink
+            elseif r.role == "icon" then col = C.Icon
+            elseif r.role == "window" then col = C.Window
+            elseif r.role == "panel" then col = C.Panel
+            elseif r.role == "stroke" then col = C.Stroke end
+            pcall(function() r.obj[r.prop] = col end)
+            table.insert(alive, r)
+        end
+    end
+    themed = alive
+
+    for _, b in ipairs(menuButtons) do
+        b.BackgroundColor3 = C.Select
+        styleMenuButton(b, b == currentMenuButton)
+    end
+end
+
+local function saveUserTheme()
+    writeJson("_user", {
+        theme = { accent = genv.ThemeAccent, icon = genv.ThemeIcon, text = genv.ThemeText, window = genv.ThemeWindow },
+        custom = Pack.custom,
+    })
+end
+
+setTheme = function(kind, name)
+    if setThemeColor(kind, name) then
+        applyTheme()
+        saveUserTheme()
+        if currentRender then currentRender() end
+    end
+end
+
+local function loadUserTheme()
+    -- primero los colores normales, luego los guardados de este usuario
+    genv.ThemeAccent, genv.ThemeIcon, genv.ThemeText = "Pink", "Pink", "White"
+    C.Pink, C.Icon, C.Text = presetMap.Pink, presetMap.Pink, presetMap.White
+    setThemeColor("window", "Plum")
+
+    local data = readJson("_user")
+    if data and type(data.theme) == "table" then
+        for kind in pairs(themeKeys) do
+            setThemeColor(kind, data.theme[kind])
+        end
+    end
+    applyTheme()
+end
+
+loadUserTheme()
+
+-- ---------- Configs (Save / Load / Delete) ----------
+
+local function collectConfig()
+    local data = {
+        toggles = {},
+        values = {},
+        theme = { accent = genv.ThemeAccent, icon = genv.ThemeIcon, text = genv.ThemeText, window = genv.ThemeWindow },
+    }
+    for name, state in pairs(buttonStates) do
+        data.toggles[name] = state and true or false
+    end
+    for _, cfg in pairs(sliders) do
+        if cfg.variable and genv[cfg.variable] ~= nil then
+            data.values[cfg.variable] = genv[cfg.variable]
+        end
+    end
+    for _, cfg in pairs(textboxButtons) do
+        if cfg.variable and genv[cfg.variable] ~= nil then
+            data.values[cfg.variable] = genv[cfg.variable]
+        end
+    end
+    return data
+end
+
+local function selectedConfigName()
+    local sel = genv.SelectedConfig
+    if sel and sel ~= "--" then return sel end
+    return cleanName(genv.ConfigName or "default")
+end
+
+doSaveConfig = function()
+    local name = cleanName(genv.ConfigName or "default")
+    local ok, inFile = writeJson(name, collectConfig())
+    if ok then
+        toast("Config saved", inFile and name or (name .. " (solo esta sesión)"), ICONS.save, 3)
+        genv.SelectedConfig = name
+        if currentRender then currentRender() end
+    else
+        toast("Save failed", "No se pudo guardar la config", ICONS.x, 4)
+    end
+end
+
+doLoadConfig = function()
+    local name = selectedConfigName()
+    local data = readJson(name)
+    if not data then
+        toast("Load failed", "No existe la config: " .. name, ICONS.x, 4)
+        return
+    end
+
+    for var, v in pairs(data.values or {}) do
+        genv[var] = v
+    end
+
+    for stateName, v in pairs(data.toggles or {}) do
+        local old = buttonStates[stateName] or false
+        buttonStates[stateName] = v and true or false
+        local act = actions[stateName]
+        if act and old ~= buttonStates[stateName] then
+            pcall(act, buttonStates[stateName])
+        end
+    end
+
+    for sliderName, cfg in pairs(sliders) do
+        local v = cfg.variable and genv[cfg.variable]
+        local act = actions[sliderName]
+        if act and v ~= nil then pcall(act, v) end
+    end
+    for boxName, cfg in pairs(textboxButtons) do
+        local v = cfg.variable and genv[cfg.variable]
+        local act = actions[boxName]
+        if act and v ~= nil then pcall(act, v) end
+    end
+
+    if type(data.theme) == "table" then
+        for kind in pairs(themeKeys) do
+            setThemeColor(kind, data.theme[kind])
+        end
+        applyTheme()
+        saveUserTheme()
+    end
+
+    if currentRender then currentRender() end
+    toast("Config loaded", name, ICONS.download, 3)
+end
+
+doDeleteConfig = function()
+    local name = selectedConfigName()
+    if deleteJson(name) then
+        if genv.SelectedConfig == name then genv.SelectedConfig = "--" end
+        toast("Config deleted", name, ICONS.trash, 3)
+        if currentRender then currentRender() end
+    else
+        toast("Delete failed", "No existe la config: " .. name, ICONS.x, 4)
+    end
+end
+
+--==================================================
+-- DROPDOWN (lista flotante)
+--==================================================
+
+local RunService = game:GetService("RunService")
+
+local openDropdown = nil
+local dropdownConns = {}
+
+-- Ajuste en Config > "Auto Close Dropdown" (encendido por defecto)
+local function autoCloseOn()
+    return buttonStates["Auto Close Dropdown"] ~= false
+end
+
+local function closeDropdown()
+    for _, c in ipairs(dropdownConns) do
+        pcall(function() c:Disconnect() end)
+    end
+    dropdownConns = {}
+    if openDropdown then
+        openDropdown:Destroy()
+        openDropdown = nil
+    end
+end
+
+local function getOptions(cfg)
+    local list = {}
+    if cfg.players then
+        table.insert(list, "--")
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then
+                table.insert(list, p.Name)
+            end
+        end
+    elseif cfg.configs then
+        table.insert(list, "--")
+        for _, n in ipairs(listConfigs()) do
+            table.insert(list, n)
+        end
+    elseif cfg.targets then
+        table.insert(list, "--")
+        for _, n in ipairs(Keybinds.targetList()) do
+            table.insert(list, n)
+        end
+    else
+        for _, o in ipairs(cfg.options or {}) do
+            table.insert(list, o)
+        end
+    end
+    return list
+end
+
+--==================================================
+-- CREAR SLIDER (PC + MÓVIL)  [igual que SBS]
+--==================================================
+
+local liveConnections = {}
+local toggleSetters = {}
+
+-- Crea la tarjeta base (título + descripción). Devuelve card, alto, ancho de texto
+local function makeBadge(card, b)
+    local text = tostring(b.text)
+    local col = Pack.parseColor(b.color) or Color3.fromRGB(60, 210, 230)
+    local tw = TextService:GetTextSize(text, 10, Enum.Font.GothamBold, Vector2.new(200, 14)).X
+
+    local f = Instance.new("Frame")
+    f.Name = "Badge"
+    f.Parent = card
+    f.Size = UDim2.new(0, tw + 14, 0, 14)
+    f.Position = UDim2.new(1, -(tw + 14) - 8, 1, -19)
+    f.BackgroundColor3 = col
+    f.BorderSizePixel = 0
+    f.ZIndex = 5
+    corner(f, 7)
+
+    local lum = 0.299 * col.R + 0.587 * col.G + 0.114 * col.B
+    local l = Instance.new("TextLabel")
+    l.Parent = f
+    l.BackgroundTransparency = 1
+    l.Size = UDim2.new(1, 0, 1, 0)
+    l.Text = text
+    l.TextColor3 = (lum > 0.5) and Color3.fromRGB(10, 14, 20) or Color3.new(1, 1, 1)
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 10
+    l.ZIndex = 6
+end
+
+local function buildCard(parent, y, text, rightW, clickable, minH)
+    local cardW = math.max(140, parent.AbsoluteSize.X - 16)
+    local textW = cardW - rightW - 22
+    local desc = buttonDescriptions[text]
+
+    local titleH = textHeight(text, 13, Enum.Font.GothamBold, textW)
+    local descH = textHeight(desc, 11, Enum.Font.Gotham, textW)
+    local h = 10 + titleH + ((descH > 0) and (descH + 3) or 0) + 10
+    h = math.max(h, minH or 40)
+    local badge = badges[text]
+    if badge and badge.text and badge.text ~= "" then
+        h = math.max(h, 58)
+    end
+
+    local card
+    if clickable then
+        card = Instance.new("TextButton")
+        card.Text = ""
+        card.AutoButtonColor = false
+    else
+        card = Instance.new("Frame")
+    end
+    card.Name = "Card"
+    card.Parent = parent
+    card.Position = UDim2.new(0, 8, 0, y)
+    card.Size = UDim2.new(1, -16, 0, h)
+    card.BackgroundColor3 = C.Card
+    card.BackgroundTransparency = 0.25
+    card.BorderSizePixel = 0
+    corner(card, 10)
+    if badge and badge.text and badge.text ~= "" then makeBadge(card, badge) end
+
+    local titleY = (descH > 0) and 10 or math.floor((h - titleH) / 2)
+
+    local title = Instance.new("TextLabel")
+    title.Name = "Title"
+    title.Parent = card
+    title.BackgroundTransparency = 1
+    title.Position = UDim2.new(0, 12, 0, titleY)
+    title.Size = UDim2.new(0, textW, 0, titleH)
+    title.Text = text
+    title.TextColor3 = C.Text
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 13
+    title.TextWrapped = true
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.TextYAlignment = Enum.TextYAlignment.Top
+
+    if descH > 0 then
+        local d = Instance.new("TextLabel")
+        d.Name = "Desc"
+        d.Parent = card
+        d.BackgroundTransparency = 1
+        d.Position = UDim2.new(0, 12, 0, 10 + titleH + 3)
+        d.Size = UDim2.new(0, textW, 0, descH)
+        d.Text = desc
+        d.TextColor3 = C.Sub
+        d.Font = Enum.Font.Gotham
+        d.TextSize = 11
+        d.TextWrapped = true
+        d.TextXAlignment = Enum.TextXAlignment.Left
+        d.TextYAlignment = Enum.TextYAlignment.Top
+    end
+
+    return card, h, cardW, textW, title
+end
+
+local function createSlider(parent, y, settings)
+    settings = settings or sliderSettings
+    local name = settings.name or "Slider"
+
+    local minimum = tonumber(settings.min) or 0
+    local maximum = tonumber(settings.max) or 100
+    local step = math.max(tonumber(settings.step) or 1, 0.000001)
+    if maximum < minimum then
+        minimum, maximum = maximum, minimum
+    end
+
+    local value = tonumber(genv[settings.variable])
+        or tonumber(settings.default)
+        or minimum
+    value = math.clamp(value, minimum, maximum)
+
+    local cardW0 = math.max(140, parent.AbsoluteSize.X - 16)
+    local rightW = math.floor(cardW0 * 0.44)
+
+    local card, h = buildCard(parent, y, name, rightW, false, 48)
+
+    local valueLabel = Instance.new("TextLabel")
+    valueLabel.Parent = card
+    valueLabel.BackgroundTransparency = 1
+    valueLabel.Position = UDim2.new(1, -(rightW + 6), 0.5, -8)
+    valueLabel.Size = UDim2.new(0, 30, 0, 16)
+    valueLabel.Font = Enum.Font.Gotham
+    valueLabel.TextSize = 12
+    valueLabel.TextColor3 = C.Text
+    valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+    local track = Instance.new("TextButton")
+    track.Name = "SliderTrack"
+    track.Parent = card
+    track.Position = UDim2.new(1, -(rightW - 32), 0.5, -3)
+    track.Size = UDim2.new(0, rightW - 48, 0, 6)
+    track.BackgroundColor3 = C.Track
+    track.BorderSizePixel = 0
+    track.Text = ""
+    track.AutoButtonColor = false
+    track.Active = true
+    corner(track, 3)
+
+    local fill = Instance.new("Frame")
+    fill.Name = "SliderFill"
+    fill.Parent = track
+    fill.Size = UDim2.new(0, 0, 1, 0)
+    fill.BackgroundColor3 = C.Pink
+    fill.BorderSizePixel = 0
+    corner(fill, 3)
+
+    local knob = Instance.new("Frame")
+    knob.Name = "SliderKnob"
+    knob.Parent = track
+    knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    knob.Position = UDim2.new(0, 0, 0.5, 0)
+    knob.Size = UDim2.new(0, 14, 0, 14)
+    knob.BackgroundColor3 = Color3.new(1, 1, 1)
+    knob.BorderSizePixel = 0
+    corner(knob, 7)
+
+    local dragging = false
+    local activeInput = nil
+
+    local function setValue(newValue, fromUser)
+        newValue = math.clamp(newValue, minimum, maximum)
+        newValue = minimum + math.floor(((newValue - minimum) / step) + 0.5) * step
+        newValue = math.clamp(newValue, minimum, maximum)
+        value = newValue
+
+        local range = maximum - minimum
+        local alpha = range > 0 and ((value - minimum) / range) or 0
+        valueLabel.Text = tostring(value)
+        fill.Size = UDim2.new(alpha, 0, 1, 0)
+        knob.Position = UDim2.new(alpha, 0, 0.5, 0)
+
+        if settings.variable then
+            genv[settings.variable] = value
+        end
+        if fromUser then
+            local act = actions[name]
+            if act then pcall(act, value) end
+        end
+    end
+
+    local function updateFromInput(input)
+        local width = track.AbsoluteSize.X
+        if width <= 0 then return end
+
+        local relativeX = math.clamp(input.Position.X - track.AbsolutePosition.X, 0, width)
+        local alpha = relativeX / width
+        setValue(minimum + (maximum - minimum) * alpha, true)
+    end
+
+    local function beginDrag(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            activeInput = input
+            rightFrame.ScrollingEnabled = false -- no se mueve el scroll mientras deslizas
+            updateFromInput(input)
+        end
+    end
+
+    track.InputBegan:Connect(beginDrag)
+    knob.InputBegan:Connect(beginDrag)
+
+    table.insert(liveConnections, UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+
+        if input.UserInputType == Enum.UserInputType.MouseMovement then
+            updateFromInput(input)
+        elseif input == activeInput then
+            updateFromInput(input)
+        end
+    end))
+
+    table.insert(liveConnections, UserInputService.InputEnded:Connect(function(input)
+        if input == activeInput
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+            activeInput = nil
+            rightFrame.ScrollingEnabled = true
+        end
+    end))
+
+    setValue(value, false)
+    local act = actions[name]
+    if act and name == "Background Transparency" then pcall(act, value) end
+
+    return h
+end
+
+--==================================================
+-- SWITCH (toggle visual)
+--==================================================
+
+local function darker(c, f)
+    return Color3.new(c.R * f, c.G * f, c.B * f)
+end
+
+-- devuelve (icono, estilo) para un toggle según la tabla toggleIcons
+local function toggleIconOf(name)
+    local entry = toggleIcons[name]
+    if entry == nil then return nil, nil end
+    if type(entry) == "table" then
+        return entry.icon, entry.style or "knob"
+    end
+    return entry, "knob"
+end
+
+local function makeSwitch(parent, name)
+    local iconValue, style = toggleIconOf(name)
+
+    -- estilo cuadrito: apagado = cuadro gris | activado = cuadro de color con icono
+    if iconValue and style == "badge" then
+        local box = Instance.new("Frame")
+        box.Parent = parent
+        box.Size = UDim2.new(0, 34, 0, 34)
+        box.Position = UDim2.new(1, -46, 0.5, -17)
+        box.BorderSizePixel = 0
+        corner(box, 10)
+
+        local icon = makeIcon(box, iconValue, 18, UDim2.new(0.5, -9, 0.5, -9), Color3.new(1, 1, 1))
+
+        local function set(on, instant)
+            box.BackgroundColor3 = on and C.Pink or C.SwitchOff
+            if icon then icon.Visible = on end
+        end
+        return set
+    end
+
+    -- estilo interruptor: apagado = gris | activado = color oscuro y la bolita muestra el icono
+    local track = Instance.new("Frame")
+    track.Parent = parent
+    track.Size = UDim2.new(0, 42, 0, 24)
+    track.Position = UDim2.new(1, -56, 0.5, -12)
+    track.BorderSizePixel = 0
+    corner(track, 12)
+
+    local knob = Instance.new("Frame")
+    knob.Parent = track
+    knob.Size = UDim2.new(0, 18, 0, 18)
+    knob.BackgroundColor3 = Color3.new(1, 1, 1)
+    knob.BorderSizePixel = 0
+    corner(knob, 9)
+
+    local icon = nil
+    if iconValue then
+        icon = makeIcon(knob, iconValue, 11, UDim2.new(0.5, -5.5, 0.5, -5.5), Color3.fromRGB(34, 14, 28))
+    end
+
+    local function set(on, instant)
+        local goalPos = on and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+        local goalColor = on and darker(C.Pink, 0.5) or C.SwitchOff
+        if icon then icon.Visible = on end
+        if instant then
+            track.BackgroundColor3 = goalColor
+            knob.Position = goalPos
+        else
+            local info = TweenInfo.new(0.15)
+            TweenService:Create(track, info, { BackgroundColor3 = goalColor }):Play()
+            TweenService:Create(knob, info, { Position = goalPos }):Play()
+        end
+    end
+
+    return set
+end
+
+--==================================================
+-- TARJETA DE COLOR (banner)
+--==================================================
+
+local function createBanner(parent, y, name, cfg, callback)
+    local cardW = math.max(140, parent.AbsoluteSize.X - 16)
+    local innerW = cardW - 16
+
+    local card = Instance.new("Frame")
+    card.Name = "Banner"
+    card.Parent = parent
+    card.Position = UDim2.new(0, 8, 0, y)
+    card.Size = UDim2.new(1, -16, 0, 40)
+    card.BackgroundColor3 = cfg.color or Color3.fromRGB(222, 52, 56)
+    card.BorderSizePixel = 0
+    corner(card, 12)
+
+    local cy = 8
+    local imgH = cfg.imageHeight or 0
+
+    if imgH > 0 then
+        local holder = Instance.new("Frame")
+        holder.Parent = card
+        holder.Position = UDim2.new(0, 8, 0, cy)
+        holder.Size = UDim2.new(1, -16, 0, imgH)
+        holder.BackgroundColor3 = Color3.fromRGB(242, 226, 228)
+        holder.BorderSizePixel = 0
+        holder.ClipsDescendants = true
+        corner(holder, 10)
+
+        local kind, value = iconSpec(cfg.image)
+        if kind == "image" then
+            local img = Instance.new("ImageLabel")
+            img.Parent = holder
+            img.Size = UDim2.new(1, 0, 1, 0)
+            img.BackgroundTransparency = 1
+            img.Image = value
+            img.ScaleType = Enum.ScaleType.Crop
+        else
+            local ph = Instance.new("TextLabel")
+            ph.Parent = holder
+            ph.BackgroundTransparency = 1
+            ph.Size = UDim2.new(1, 0, 1, 0)
+            ph.Text = "🖼️"
+            ph.TextSize = 36
+            ph.Font = Enum.Font.GothamBold
+            ph.TextColor3 = Color3.fromRGB(170, 130, 140)
+        end
+        cy = cy + imgH + 8
+    end
+
+    local titleH = textHeight(cfg.title, 13, Enum.Font.GothamBold, innerW)
+    if titleH > 0 then
+        local t = Instance.new("TextLabel")
+        t.Parent = card
+        t.BackgroundTransparency = 1
+        t.Position = UDim2.new(0, 10, 0, cy)
+        t.Size = UDim2.new(1, -20, 0, titleH)
+        t.Text = cfg.title
+        t.TextColor3 = Color3.new(1, 1, 1)
+        t.Font = Enum.Font.GothamBold
+        t.TextSize = 13
+        t.TextWrapped = true
+        t.TextXAlignment = Enum.TextXAlignment.Left
+        t.TextYAlignment = Enum.TextYAlignment.Top
+        cy = cy + titleH + 2
+    end
+
+    local textH = textHeight(cfg.text, 11, Enum.Font.Gotham, innerW)
+    if textH > 0 then
+        local t = Instance.new("TextLabel")
+        t.Parent = card
+        t.BackgroundTransparency = 1
+        t.Position = UDim2.new(0, 10, 0, cy)
+        t.Size = UDim2.new(1, -20, 0, textH)
+        t.Text = cfg.text
+        t.TextColor3 = Color3.fromRGB(255, 232, 232)
+        t.Font = Enum.Font.Gotham
+        t.TextSize = 11
+        t.TextWrapped = true
+        t.TextXAlignment = Enum.TextXAlignment.Left
+        t.TextYAlignment = Enum.TextYAlignment.Top
+        cy = cy + textH + 8
+    else
+        cy = cy + 6
+    end
+
+    if cfg.button then
+        local b = Instance.new("TextButton")
+        b.Parent = card
+        b.Position = UDim2.new(0, 8, 0, cy)
+        b.Size = UDim2.new(1, -16, 0, 32)
+        b.BackgroundColor3 = Color3.new(1, 1, 1)
+        b.BorderSizePixel = 0
+        b.AutoButtonColor = false
+        b.Text = cfg.button
+        b.TextColor3 = Color3.fromRGB(20, 20, 20)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 12
+        b.TextTruncate = Enum.TextTruncate.AtEnd
+        corner(b, 8)
+
+        local tw = TextService:GetTextSize(cfg.button, 12, Enum.Font.GothamBold, Vector2.new(1000, 20)).X
+        makeIcon(b, cfg.buttonIcon, 16, UDim2.new(0.5, -(tw / 2) - 24, 0.5, -8), Color3.fromRGB(20, 20, 20))
+
+        b.MouseButton1Click:Connect(function()
+            local old = b.BackgroundColor3
+            b.BackgroundColor3 = Color3.fromRGB(225, 225, 225)
+            task.delay(0.2, function()
+                if b and b.Parent then b.BackgroundColor3 = old end
+            end)
+            if callback then callback() end
+        end)
+
+        cy = cy + 32 + 8
+    else
+        cy = cy + 2
+    end
+
+    card.Size = UDim2.new(1, -16, 0, cy)
+    return cy
+end
+
+--==================================================
+-- CREAR BOTÓN DERECHO  [igual que SBS] -> devuelve el alto usado
+--==================================================
+
+local function createButton(parent, text, y, callback)
+
+    -- Slider
+    local sliderCfg = sliders[text]
+    if sliderCfg then
+        if not sliderCfg.name then sliderCfg.name = text end
+        return createSlider(parent, y, sliderCfg)
+    end
+
+    -- Tarjeta de color
+    local bannerCfg = bannerCards[text]
+    if bannerCfg then
+        return createBanner(parent, y, text, bannerCfg, callback)
+    end
+
+    local cardW0 = math.max(140, parent.AbsoluteSize.X - 16)
+
+    -- Lista de mensajes (cada click muestra el siguiente: 1,2,3,1...)
+    local cycleList = messageCycles[text]
+    if cycleList and #cycleList > 0 then
+        local total = #cycleList
+        local rightW = (total > 1) and 86 or 36
+        local card, h = buildCard(parent, y, text, rightW, true, 40)
+
+        makeIcon(card, buttonIcons[text] or ICONS.message, 18, UDim2.new(1, -32, 0.5, -9))
+
+        local counter = Instance.new("TextLabel")
+        counter.Parent = card
+        counter.BackgroundTransparency = 1
+        counter.Position = UDim2.new(1, -84, 0.5, -8)
+        counter.Size = UDim2.new(0, 44, 0, 16)
+        counter.Font = Enum.Font.GothamMedium
+        counter.TextSize = 11
+        counter.TextColor3 = C.Sub
+        counter.TextXAlignment = Enum.TextXAlignment.Right
+        counter.Text = ""
+
+        genv.WAGURI_CYCLES = genv.WAGURI_CYCLES or {}
+        if total > 1 and genv.WAGURI_CYCLES[text] then
+            counter.Text = genv.WAGURI_CYCLES[text] .. "/" .. total
+        end
+
+        card.MouseButton1Click:Connect(function()
+            local index = (genv.WAGURI_CYCLES[text] or 0) + 1
+            if index > total then index = 1 end
+            genv.WAGURI_CYCLES[text] = index
+
+            local entry = cycleList[index]
+            local title, message, icon = text, entry, buttonIcons[text] or ICONS.info
+            if type(entry) == "table" then
+                title = entry.title or text
+                message = entry.text or ""
+                icon = entry.icon or icon
+            end
+
+            if total > 1 then counter.Text = index .. "/" .. total end
+            toast(title, tostring(message), icon, 4)
+            if callback then callback(index, message) end
+        end)
+
+        return h
+    end
+
+    -- Dropdown
+    local ddCfg = dropdowns[text]
+    if ddCfg then
+        local boxW = math.clamp(math.floor(cardW0 * 0.40), 90, 170)
+        local card, h = buildCard(parent, y, text, boxW + 10, false, 44)
+
+        local box = Instance.new("TextButton")
+        box.Parent = card
+        box.Position = UDim2.new(1, -(boxW + 10), 0.5, -14)
+        box.Size = UDim2.new(0, boxW, 0, 28)
+        box.BackgroundColor3 = C.Box
+        box.BorderSizePixel = 0
+        box.AutoButtonColor = false
+        box.Text = tostring(genv[ddCfg.variable] or "--")
+        box.TextColor3 = C.Text
+        box.Font = Enum.Font.GothamMedium
+        box.TextSize = 12
+        box.TextXAlignment = Enum.TextXAlignment.Left
+        box.TextTruncate = Enum.TextTruncate.AtEnd
+        corner(box, 7)
+
+        local bpad = Instance.new("UIPadding")
+        bpad.PaddingLeft = UDim.new(0, 10)
+        bpad.PaddingRight = UDim.new(0, 24)
+        bpad.Parent = box
+
+        makeIcon(box, DROPDOWN_ICON, 14, UDim2.new(1, -4, 0.5, -7), C.Sub)
+
+        box.MouseButton1Click:Connect(function()
+            if openDropdown then
+                closeDropdown()
+                return
+            end
+
+            local options = getOptions(ddCfg)
+            local rowH = 28
+
+            local list = Instance.new("ScrollingFrame")
+            list.Name = "DropdownList"
+            list.Parent = screenGui
+            list.ZIndex = 80
+            list.BackgroundColor3 = Color3.fromRGB(46, 30, 42)
+            list.BorderSizePixel = 0
+            list.ScrollBarThickness = 2
+            list.Position = UDim2.new(0, box.AbsolutePosition.X, 0, box.AbsolutePosition.Y + box.AbsoluteSize.Y + 4)
+            list.Size = UDim2.new(0, box.AbsoluteSize.X, 0, math.min(#options, 5) * rowH + 6)
+            list.CanvasSize = UDim2.new(0, 0, 0, #options * rowH + 6)
+            corner(list, 8)
+            stroke(list, C.Stroke, 1)
+            openDropdown = list
+
+            local startPos = box.AbsolutePosition
+
+            -- se cierra si te mueves (scroll, mover/redimensionar la ventana, minimizar)
+            -- o, si el ajuste está apagado, la lista sigue a la caja
+            table.insert(dropdownConns, RunService.RenderStepped:Connect(function()
+                if not box.Parent or not mainFrame.Visible or not screenGui.Enabled then
+                    closeDropdown()
+                    return
+                end
+                local p = box.AbsolutePosition
+                if autoCloseOn() then
+                    if (p - startPos).Magnitude > 3 then
+                        closeDropdown()
+                    end
+                else
+                    list.Position = UDim2.new(0, p.X, 0, p.Y + box.AbsoluteSize.Y + 4)
+                end
+            end))
+
+            -- se cierra si tocas fuera de la lista
+            table.insert(dropdownConns, UserInputService.InputBegan:Connect(function(input)
+                if not autoCloseOn() then return end
+                if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                and input.UserInputType ~= Enum.UserInputType.Touch then
+                    return
+                end
+                local pos = Vector2.new(input.Position.X, input.Position.Y)
+                local function inside(gui)
+                    local p, sz = gui.AbsolutePosition, gui.AbsoluteSize
+                    return pos.X >= p.X and pos.X <= p.X + sz.X
+                        and pos.Y >= p.Y and pos.Y <= p.Y + sz.Y
+                end
+                if inside(list) or inside(box) then return end
+                closeDropdown()
+            end))
+
+            for i, opt in ipairs(options) do
+                local o = Instance.new("TextButton")
+                o.Parent = list
+                o.ZIndex = 81
+                o.Position = UDim2.new(0, 4, 0, 3 + (i - 1) * rowH)
+                o.Size = UDim2.new(1, -8, 0, rowH - 2)
+                o.BackgroundColor3 = C.Select
+                o.BackgroundTransparency = 1
+                o.BorderSizePixel = 0
+                o.AutoButtonColor = false
+                o.Text = opt
+                o.TextColor3 = C.Text
+                o.Font = Enum.Font.GothamMedium
+                o.TextSize = 12
+                o.TextXAlignment = Enum.TextXAlignment.Left
+                o.TextTruncate = Enum.TextTruncate.AtEnd
+                corner(o, 6)
+
+                local opad = Instance.new("UIPadding")
+                opad.PaddingLeft = UDim.new(0, 8)
+                opad.Parent = o
+
+                o.MouseEnter:Connect(function() o.BackgroundTransparency = 0.2 end)
+                o.MouseLeave:Connect(function() o.BackgroundTransparency = 1 end)
+
+                o.MouseButton1Click:Connect(function()
+                    box.Text = opt
+                    genv[ddCfg.variable] = opt
+                    closeDropdown()
+                    if callback then callback(opt) end
+                end)
+            end
+        end)
+
+        return h
+    end
+
+    -- Caja de texto
+    local tbCfg = textboxButtons[text]
+    if tbCfg then
+        local boxW = math.clamp(math.floor(cardW0 * 0.40), 90, 170)
+        local card, h = buildCard(parent, y, text, boxW + 10, false, 44)
+
+        local box = Instance.new("TextBox")
+        box.Parent = card
+        box.Position = UDim2.new(1, -(boxW + 10), 0.5, -14)
+        box.Size = UDim2.new(0, boxW, 0, 28)
+        box.BackgroundColor3 = C.Box
+        box.BorderSizePixel = 0
+        box.PlaceholderText = tbCfg.placeholder or ""
+        box.PlaceholderColor3 = C.Sub
+        box.Text = tostring(genv[tbCfg.variable] or tbCfg.default or "")
+        box.ClearTextOnFocus = false
+        box.TextColor3 = C.Text
+        box.Font = Enum.Font.GothamMedium
+        box.TextSize = 12
+        box.TextXAlignment = Enum.TextXAlignment.Left
+        corner(box, 7)
+
+        local bpad = Instance.new("UIPadding")
+        bpad.PaddingLeft = UDim.new(0, 10)
+        bpad.PaddingRight = UDim.new(0, 6)
+        bpad.Parent = box
+
+        box:GetPropertyChangedSignal("Text"):Connect(function()
+            if numericBoxes[text] then
+                box.Text = (box.Text:gsub("[^%d%.%-]", ""))
+            end
+        end)
+
+        box.FocusLost:Connect(function()
+            if box.Text == "" then return end
+
+            local value
+            if numericBoxes[text] then
+                value = tonumber(box.Text)
+                if not value then return end
+            else
+                value = box.Text
+            end
+
+            genv[tbCfg.variable] = value
+            if callback then callback(value) end
+        end)
+
+        return h
+    end
+
+    -- Botón de acción
+    if noToggleButtons[text] then
+        local hasIcon = buttonIcons[text] ~= nil
+        local card, h, cardW, textW, title = buildCard(parent, y, text, hasIcon and 30 or 0, true, 38)
+
+        if centeredButtons[text] and not buttonDescriptions[text] then
+            title.Position = UDim2.new(0, 0, title.Position.Y.Scale, title.Position.Y.Offset)
+            title.Size = UDim2.new(1, 0, 0, title.Size.Y.Offset)
+            title.TextXAlignment = Enum.TextXAlignment.Center
+        end
+
+        if hasIcon then
+            makeIcon(card, buttonIcons[text], 18, UDim2.new(1, -32, 0.5, -9))
+        end
+
+        card.MouseButton1Click:Connect(function()
+            local old = card.BackgroundColor3
+            card.BackgroundColor3 = C.CardHi
+            task.delay(0.2, function()
+                if card and card.Parent then card.BackgroundColor3 = old end
+            end)
+            if callback then callback() end
+        end)
+
+        return h
+    end
+
+    -- Toggle
+    local card, h = buildCard(parent, y, text, 56, true, 40)
+
+    if buttonStates[text] == nil then
+        buttonStates[text] = toggleDefaults[text] or false
+    end
+
+    local setSwitch = makeSwitch(card, text)
+    toggleSetters[text] = setSwitch
+    setSwitch(buttonStates[text], true)
+
+    card.MouseButton1Click:Connect(function()
+        buttonStates[text] = not buttonStates[text]
+        setSwitch(buttonStates[text], false)
+        if callback then callback(buttonStates[text]) end
+    end)
+
+    return h
+end
+
+--==================================================
+-- LIMPIAR DERECHO
+--==================================================
+
+local function clearFrame(frame)
+    closeDropdown()
+    for _, c in ipairs(liveConnections) do
+        pcall(function() c:Disconnect() end)
+    end
+    liveConnections = {}
+    for k in pairs(toggleSetters) do toggleSetters[k] = nil end
+    rightFrame.ScrollingEnabled = true
+
+    for _, v in ipairs(frame:GetChildren()) do
+        if v:IsA("GuiObject") then
+            v:Destroy()
+        end
+    end
+end
+
+--==================================================
+-- SECCIONES (título blanco + icono)
+--==================================================
+
+local function addSection(text, oy)
+    local iconId = rightSubtitleIcons[text]
+    local hasIcon = iconId ~= nil
+
+    local section = Instance.new("TextLabel")
+    section.Parent = rightFrame
+    section.Size = UDim2.new(1, -40, 0, 22)
+    section.Position = UDim2.new(0, hasIcon and 36 or 14, 0, oy)
+    section.BackgroundTransparency = 1
+    section.Text = text
+    section.TextColor3 = C.Text
+    section.Font = Enum.Font.GothamBold
+    section.TextSize = 14
+    section.TextXAlignment = Enum.TextXAlignment.Left
+
+    if hasIcon then
+        makeIcon(rightFrame, iconId, 18, UDim2.new(0, 14, 0, oy + 2))
+    end
+
+    return oy + 30
+end
+
+--==================================================
+-- DIBUJAR UNA PESTAÑA
+--==================================================
+
+-- items sueltos que vienen de la carpeta Pack (secciones, texto, espacio)
+local packItems = {}
+
+local function addTextBlock(text, oy, asCard)
+    local width = math.max(100, rightFrame.AbsoluteSize.X - (asCard and 44 or 36))
+    local th = textHeight(text, 12, Enum.Font.Gotham, width)
+
+    if asCard then
+        local card = Instance.new("Frame")
+        card.Name = "TextCard"
+        card.Parent = rightFrame
+        card.Position = UDim2.new(0, 8, 0, oy)
+        card.Size = UDim2.new(1, -16, 0, th + 20)
+        card.BackgroundColor3 = C.Card
+        card.BackgroundTransparency = 0.25
+        card.BorderSizePixel = 0
+        corner(card, 10)
+
+        local l = Instance.new("TextLabel")
+        l.Parent = card
+        l.BackgroundTransparency = 1
+        l.Position = UDim2.new(0, 12, 0, 10)
+        l.Size = UDim2.new(1, -24, 0, th)
+        l.Text = text
+        l.TextColor3 = C.Sub
+        l.Font = Enum.Font.Gotham
+        l.TextSize = 12
+        l.TextWrapped = true
+        l.TextXAlignment = Enum.TextXAlignment.Left
+        l.TextYAlignment = Enum.TextYAlignment.Top
+        return th + 20
+    end
+
+    local l = Instance.new("TextLabel")
+    l.Parent = rightFrame
+    l.BackgroundTransparency = 1
+    l.Position = UDim2.new(0, 16, 0, oy)
+    l.Size = UDim2.new(1, -32, 0, th)
+    l.Text = text
+    l.TextColor3 = C.Sub
+    l.Font = Enum.Font.Gotham
+    l.TextSize = 12
+    l.TextWrapped = true
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.TextYAlignment = Enum.TextYAlignment.Top
+    return th
+end
+
+local function renderMenu(menu)
+    rightFrame.CanvasPosition = Vector2.new(0, 0)
+    clearFrame(rightFrame)
+
+    local oy = 2
+
+    for _, opt in ipairs(menuData[menu] or {}) do
+        local cond = showIf[opt]
+        if not cond or cond() then
+            local item = packItems[opt]
+            if item then
+                if item.kind == "section" then
+                    oy = addSection(item.text, oy)
+                elseif item.kind == "text" then
+                    oy = oy + addTextBlock(item.text, oy, false) + 8
+                else
+                    oy = oy + (item.size or 16)
+                end
+            else
+                if buttonTitles[opt] then
+                    oy = addSection(buttonTitles[opt], oy)
+                end
+
+                local dyn = dynamicTexts[opt]
+                local block = dynamicBlocks[opt]
+                if dyn then
+                    local okText, txt = pcall(dyn)
+                    oy = oy + addTextBlock(okText and tostring(txt) or "", oy, true) + 8
+                elseif block then
+                    local okBlock, newY = pcall(block, oy)
+                    if okBlock and newY then oy = newY end
+                else
+                    local h = createButton(rightFrame, opt, oy, function(...)
+                        local act = actions[opt]
+                        if act then pcall(act, ...) end
+                    end)
+                    oy = oy + (h or 40) + 8
+                end
+            end
+        end
+    end
+end
+
+--==================================================
+-- CREAR MENÚS (izquierda)
+--==================================================
+
+local menuSelectors = {}
+local currentMenuKey = nil
+
+local function buildMenus()
+    for _, b in ipairs(menuButtons) do
+        b:Destroy()
+    end
+    menuButtons = {}
+    currentMenuButton = nil
+    menuSelectors = {}
+
+    for i, menu in ipairs(menuOrder) do
+        local _, selectMenu = createMenuButton(leftFrame, menu, 6 + ((i - 1) * 36), function()
+            currentMenuKey = menu
+            currentRender = function()
+                renderMenu(menu)
+            end
+            renderMenu(menu)
+        end)
+        menuSelectors[menu] = selectMenu
+    end
+end
+
+--==================================================
+-- POPUP DE ACTUALIZACIÓN
+--==================================================
+
+local function showUpdatePopup()
+    local P = UPDATE_POPUP
+    if not P or not P.enabled then return end
+
+    local pop = Instance.new("Frame")
+    pop.Name = "UpdatePopup"
+    pop.Parent = screenGui
+    pop.AnchorPoint = Vector2.new(0.5, 0.5)
+    pop.Position = UDim2.new(0.5, 0, 0.5, 0)
+    pop.Size = UDim2.new(0, math.clamp(math.floor(viewport.X * 0.85), 280, 380), 0, 190)
+    pop.BackgroundColor3 = Color3.fromRGB(22, 8, 20)
+    pop.BorderSizePixel = 0
+    pop.ZIndex = 90
+    corner(pop, 16)
+    stroke(pop, C.Stroke, 1)
+
+    makeIcon(pop, P.icon, 22, UDim2.new(0, 18, 0, 18))
+
+    local t = Instance.new("TextLabel")
+    t.Parent = pop
+    t.BackgroundTransparency = 1
+    t.Position = UDim2.new(0, 50, 0, 16)
+    t.Size = UDim2.new(1, -66, 0, 26)
+    t.Text = P.title
+    t.TextColor3 = Color3.new(1, 1, 1)
+    t.Font = Enum.Font.GothamBold
+    t.TextSize = 17
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.ZIndex = 91
+
+    local body = Instance.new("TextLabel")
+    body.Parent = pop
+    body.BackgroundTransparency = 1
+    body.Position = UDim2.new(0, 18, 0, 54)
+    body.Size = UDim2.new(1, -36, 0, 60)
+    body.Text = P.text
+    body.TextColor3 = Color3.fromRGB(235, 225, 230)
+    body.Font = Enum.Font.Gotham
+    body.TextSize = 14
+    body.TextWrapped = true
+    body.TextXAlignment = Enum.TextXAlignment.Left
+    body.TextYAlignment = Enum.TextYAlignment.Top
+    body.ZIndex = 91
+
+    local close = Instance.new("TextButton")
+    close.Parent = pop
+    close.AnchorPoint = Vector2.new(0, 1)
+    close.Position = UDim2.new(0.5, -110, 1, -16)
+    close.Size = UDim2.new(0, 90, 0, 40)
+    close.BackgroundColor3 = Color3.fromRGB(14, 4, 12)
+    close.BorderSizePixel = 0
+    close.AutoButtonColor = false
+    close.Text = P.closeText
+    close.TextColor3 = Color3.new(1, 1, 1)
+    close.Font = Enum.Font.GothamBold
+    close.TextSize = 14
+    close.ZIndex = 91
+    corner(close, 10)
+
+    local copyBtn = Instance.new("TextButton")
+    copyBtn.Parent = pop
+    copyBtn.AnchorPoint = Vector2.new(1, 1)
+    copyBtn.Position = UDim2.new(1, -18, 1, -16)
+    copyBtn.Size = UDim2.new(0.5, -10, 0, 40)
+    copyBtn.BackgroundColor3 = Color3.fromRGB(120, 28, 72)
+    copyBtn.BorderSizePixel = 0
+    copyBtn.AutoButtonColor = false
+    copyBtn.Text = P.buttonText
+    copyBtn.TextColor3 = Color3.new(1, 1, 1)
+    copyBtn.Font = Enum.Font.GothamBold
+    copyBtn.TextSize = 14
+    copyBtn.ZIndex = 91
+    corner(copyBtn, 10)
+
+    do
+        local g = Instance.new("UIGradient")
+        g.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 36, 90)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(96, 24, 64)),
+        })
+        g.Parent = copyBtn
+    end
+
+    local tw = TextService:GetTextSize(P.buttonText, 14, Enum.Font.GothamBold, Vector2.new(1000, 20)).X
+    makeIcon(copyBtn, P.buttonIcon, 18, UDim2.new(0.5, -(tw / 2) - 26, 0.5, -9), Color3.new(1, 1, 1))
+
+    close.MouseButton1Click:Connect(function()
+        pop:Destroy()
+    end)
+
+    copyBtn.MouseButton1Click:Connect(function()
+        local ok = copyToClipboard(DISCORD_LINK)
+        toast(ok and "Copied" or "Discord", ok and "Discord link copied" or "Pon tu link en DISCORD_LINK", ICONS.message, 3)
+        pop:Destroy()
+    end)
+end
+
+--==================================================
+-- PACK (parte B): fondo (imagen / video) y audios en lista
+--   Todo viene de la carpeta Pack (media.txt). Silenciar, loop y volumen se manejan desde Config.
+--==================================================
+
+Pack.skipAudio = false
+Pack.skipVideo = false
+Pack.audioToken = 0
+Pack.videoToken = 0
+
+function Pack.notify(title, message, icon)
+    pcall(toast, title, message, icon, 4)
+end
+
+function Pack.muted()
+    return Pack.custom.mute == true
+end
+
+function Pack.audioVolume()
+    local v = Pack.custom.volume
+    if v == nil then v = (Pack.media.audioVolume or 0.5) * 100 end
+    return math.clamp(v / 100, 0, 1)
+end
+
+function Pack.loopAudio()
+    if Pack.custom.loopAudio ~= nil then return Pack.custom.loopAudio == true end
+    return Pack.media.audioLoop == true
+end
+
+function Pack.loopVideo()
+    if Pack.custom.loopVideo ~= nil then return Pack.custom.loopVideo == true end
+    return Pack.media.videoLoop ~= false -- el video del fondo se repite por defecto
+end
+
+function Pack.applyVolumes()
+    local mute = Pack.muted()
+    if Pack.sound then
+        Pack.sound.Volume = mute and 0 or Pack.audioVolume()
+        Pack.sound.Looped = (#Pack.media.audios == 1) and Pack.loopAudio()
+    end
+    if Pack.video then
+        Pack.video.Volume = mute and 0 or (Pack.media.videoVolume or 0.5)
+        Pack.video.Looped = (#Pack.media.videos == 1) and Pack.loopVideo()
+    end
+end
+
+function Pack.ensureBg(frame)
+    if Pack.bg and Pack.bg.Parent then return Pack.bg end
+    local bg = Instance.new("Frame")
+    bg.Name = "PackBackground"
+    bg.BackgroundTransparency = 1
+    bg.Size = UDim2.new(1, 0, 1, 0)
+    bg.ZIndex = 0
+    bg.ClipsDescendants = true
+    bg.Parent = frame
+    Pack.bg = bg
+    return bg
+end
+
+function Pack.stopBackground()
+    Pack.videoToken = Pack.videoToken + 1
+    Pack.video = nil
+    if Pack.bg then
+        for _, child in ipairs(Pack.bg:GetChildren()) do
+            child:Destroy()
+        end
+    end
+end
+
+-- videos en lista: suena el 1, cuando termina el 2, ... y con LOOP vuelve al 1
+function Pack.startVideo()
+    local list = Pack.media.videos
+    local token = Pack.videoToken
+    local vf = Instance.new("VideoFrame")
+    vf.Name = "PackVideo"
+    vf.BackgroundTransparency = 1
+    vf.Size = UDim2.new(1, 0, 1, 0)
+    vf.ZIndex = 0
+    vf.Volume = Pack.muted() and 0 or (Pack.media.videoVolume or 0.5)
+    vf.Looped = (#list == 1) and Pack.loopVideo()
+    vf.Parent = Pack.bg
+    Pack.video = vf
+
+    task.spawn(function()
+        local index, failures = 1, 0
+        while Pack.videoToken == token and vf.Parent do
+            local asset = Pack.resolveAsset(list[index])
+            local played = false
+            if asset then
+                vf.Video = asset
+                vf.Playing = true
+                local waited = 0
+                while Pack.videoToken == token and not vf.IsLoaded and waited < 10 do
+                    task.wait(0.25)
+                    waited = waited + 0.25
+                end
+                if Pack.videoToken ~= token then return end
+                if vf.IsLoaded then
+                    played = true
+                    local ended = false
+                    local conn = vf.Ended:Connect(function() ended = true end)
+                    Pack.skipVideo = false
+                    while Pack.videoToken == token and not ended and not Pack.skipVideo do
+                        task.wait(0.2)
+                    end
+                    conn:Disconnect()
+                end
+            end
+
+            if played then failures = 0 else failures = failures + 1 end
+            if failures >= #list then
+                Pack.notify("Video", "No se pudo cargar el video del Pack", ICONS.x)
+                break
+            end
+
+            index = index + 1
+            if index > #list then
+                if Pack.loopVideo() then index = 1 else break end
+            end
+        end
+    end)
+end
+
+function Pack.startBackground()
+    Pack.stopBackground()
+    local m = Pack.media
+    if not Pack.enabled or not Pack.bg then return end
+
+    local imageAsset = m.image and Pack.resolveAsset(m.image)
+    if imageAsset then
+        local img = Instance.new("ImageLabel")
+        img.Name = "PackImage"
+        img.BackgroundTransparency = 1
+        img.Size = UDim2.new(1, 0, 1, 0)
+        img.Image = imageAsset
+        img.ScaleType = Enum.ScaleType.Crop
+        img.ZIndex = 0
+        img.Parent = Pack.bg
+    end
+
+    if #m.videos > 0 then Pack.startVideo() end
+
+    if imageAsset or #m.videos > 0 then
+        -- capa del color de la ventana para que el texto se lea (media.txt: background.transparency)
+        local dim = Instance.new("Frame")
+        dim.Name = "PackDim"
+        dim.Size = UDim2.new(1, 0, 1, 0)
+        dim.BackgroundColor3 = C.Window
+        dim.BackgroundTransparency = 1 - m.transparency
+        dim.BorderSizePixel = 0
+        dim.ZIndex = 1
+        dim.Parent = Pack.bg
+        if reg then reg(dim, "BackgroundColor3", "window") end
+    end
+end
+
+-- audios en lista: suena el 1, cuando termina el 2, ... y con LOOP vuelve al 1
+function Pack.stopAudio()
+    Pack.audioToken = Pack.audioToken + 1
+    if Pack.sound then
+        pcall(function() Pack.sound:Stop() end)
+        pcall(function() Pack.sound:Destroy() end)
+        Pack.sound = nil
+    end
+end
+
+function Pack.startAudio()
+    Pack.stopAudio()
+    local list = Pack.media.audios
+    if not Pack.enabled or #list == 0 then return end
+
+    local token = Pack.audioToken
+    local sound = Instance.new("Sound")
+    sound.Name = "PackAudio"
+    sound.Volume = Pack.muted() and 0 or Pack.audioVolume()
+    sound.Parent = screenGui
+    Pack.sound = sound
+
+    task.spawn(function()
+        local index, failures = 1, 0
+        while Pack.audioToken == token and sound.Parent do
+            local asset = Pack.resolveAsset(list[index])
+            local played = false
+            if asset then
+                sound.SoundId = asset
+                sound.Looped = (#list == 1) and Pack.loopAudio()
+                sound:Play()
+                local waited = 0
+                while Pack.audioToken == token and not sound.IsLoaded and waited < 10 do
+                    task.wait(0.25)
+                    waited = waited + 0.25
+                end
+                if Pack.audioToken ~= token then return end
+                if sound.IsLoaded then
+                    played = true
+                    local ended = false
+                    local conn = sound.Ended:Connect(function() ended = true end)
+                    Pack.skipAudio = false
+                    while Pack.audioToken == token and not ended and not Pack.skipAudio do
+                        task.wait(0.2)
+                    end
+                    conn:Disconnect()
+                    pcall(function() sound:Stop() end)
+                end
+            end
+
+            if played then failures = 0 else failures = failures + 1 end
+            if failures >= #list then
+                Pack.notify("Audio", "No se pudo cargar el audio del Pack", ICONS.x)
+                break
+            end
+
+            index = index + 1
+            if index > #list then
+                if Pack.loopAudio() then index = 1 else break end
+            end
+        end
+    end)
+end
+
+function Pack.skipAudioNow() Pack.skipAudio = true end
+function Pack.skipVideoNow() Pack.skipVideo = true end
+
+function Pack.startMedia()
+    Pack.ensureBg(mainFrame)
+    Pack.startBackground()
+    Pack.startAudio()
+end
+
+local function packCount(t)
+    local n = 0
+    for _ in pairs(t) do n = n + 1 end
+    return n
+end
+
+function Pack.statusText()
+    local access = (isfile ~= nil and readfile ~= nil) or genv.WAGURI_PACK_FILES ~= nil
+    if not access then
+        return "Pack: este executor no puede leer archivos, asi que no se puede usar la carpeta."
+    end
+    local nIcons = packCount(Pack.iconNames) + packCount(Pack.iconTab) + packCount(Pack.iconSection)
+        + packCount(Pack.iconButton) + packCount(Pack.iconToggle) + (Pack.iconAll and 1 or 0)
+    local bg = "no"
+    if #Pack.media.videos > 0 then bg = "video" elseif Pack.media.image then bg = "imagen" end
+    return string.format("Pack %s | iconos: %d | insignias: %d | audios: %d | videos: %d | fondo: %s\nCarpeta: %s",
+        Pack.enabled and "ON" or "OFF", nIcons, packCount(Pack.badges),
+        #Pack.media.audios, #Pack.media.videos, bg, PACK_FOLDER)
+end
+
+
+--==================================================
+-- KEYBINDS: ponerle una tecla a un botón desde el menú (sin tocar el código)
+--   Pestaña "Keybinds": elige el botón > Set Key > Create Keybind
+--   Click = la tecla lo activa una vez (o lo prende/apaga si es toggle)
+--   Hold  = activo mientras mantienes la tecla
+--==================================================
+
+Keybinds.listening = false
+Keybinds.pendingKey = nil
+Keybinds.holding = {}
+genv.KeybindMode = genv.KeybindMode or "Click"
+
+local KEY_DIGITS = {
+    Zero = "0", One = "1", Two = "2", Three = "3", Four = "4",
+    Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9",
+}
+
+local function keyDisplay(name)
+    name = tostring(name or "")
+    if KEY_DIGITS[name] then return KEY_DIGITS[name] end
+    return (name:gsub("(%l)(%u)", "%1 %2"))
+end
+Keybinds.display = keyDisplay
+
+local function kbList()
+    if type(Pack.custom.keybinds) ~= "table" then Pack.custom.keybinds = {} end
+    return Pack.custom.keybinds
+end
+
+local function kbIsToggle(name)
+    return not noToggleButtons[name]
+end
+
+-- botones a los que se les puede poner tecla (toggles y botones de acción)
+function Keybinds.targetList()
+    local seen, out = {}, {}
+    for _, tab in ipairs(menuOrder) do
+        if tab ~= "KEYBINDS" then
+            for _, opt in ipairs(menuData[tab] or {}) do
+                if not seen[opt]
+                    and not packItems[opt] and not sliders[opt] and not bannerCards[opt]
+                    and not dropdowns[opt] and not textboxButtons[opt]
+                    and not dynamicTexts[opt] and not dynamicBlocks[opt]
+                    and not messageCycles[opt] then
+                    seen[opt] = true
+                    table.insert(out, opt)
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- prende / apaga un toggle y actualiza lo que se ve en el menú
+local function kbSetToggle(name, state)
+    state = state and true or false
+    if (buttonStates[name] or false) == state then return end
+    buttonStates[name] = state
+    local act = actions[name]
+    if act then pcall(act, state) end
+    local setter = toggleSetters[name]
+    if setter then pcall(setter, state, false) end
+end
+
+-- aviso: "<función> activated with key <tecla>"
+function Keybinds.notify(entry, state)
+    if Pack.custom.keybindNotify == false then return end
+    local name = entry.target
+    local keyName = keyDisplay(entry.key)
+    local icon, message
+    if kbIsToggle(name) then
+        icon = state and ICONS.toggle_on or ICONS.toggle_off
+        message = (state and "Activated" or "Deactivated") .. " with key " .. keyName
+    else
+        icon = ICONS.terminal
+        message = "Activated with key " .. keyName
+    end
+    pcall(toast, name, message, icon, 2.5)
+end
+
+function Keybinds.activate(entry, down)
+    local name = entry.target
+    if kbIsToggle(name) then
+        local new
+        if entry.mode == "Hold" then
+            new = down and true or false
+        elseif down then
+            new = not (buttonStates[name] == true)
+        else
+            return
+        end
+        if (buttonStates[name] or false) ~= new then
+            kbSetToggle(name, new)
+            Keybinds.notify(entry, new)
+        end
+        return
+    end
+
+    -- botón de acción
+    if down then
+        Keybinds.notify(entry, true)
+        if entry.mode == "Hold" then
+            local token = {}
+            Keybinds.holding[entry] = token
+            task.spawn(function()
+                while Keybinds.holding[entry] == token do
+                    local act = actions[name]
+                    if act then pcall(act) end
+                    task.wait(0.2)
+                end
+            end)
+        else
+            local act = actions[name]
+            if act then pcall(act) end
+        end
+    else
+        Keybinds.holding[entry] = nil
+    end
+end
+
+-- tocar la tarjeta del keybind en el menú = lo mismo que presionar la tecla una vez
+function Keybinds.clickEntry(entry)
+    local name = entry.target
+    if kbIsToggle(name) then
+        kbSetToggle(name, not (buttonStates[name] == true))
+    else
+        local act = actions[name]
+        if act then pcall(act) end
+    end
+end
+
+-- ventana de confirmación
+local kbDialog = nil
+
+function Keybinds.confirm(title, text, cancelText, okText, onOk)
+    if kbDialog and kbDialog.Parent then kbDialog:Destroy() end
+
+    local dlg = Instance.new("Frame")
+    dlg.Name = "KeybindDialog"
+    dlg.Parent = screenGui
+    dlg.AnchorPoint = Vector2.new(0.5, 0.5)
+    dlg.Position = UDim2.new(0.5, 0, 0.5, 0)
+    dlg.Size = UDim2.new(0, math.clamp(math.floor(viewport.X * 0.82), 270, 360), 0, 170)
+    dlg.BackgroundColor3 = Color3.fromRGB(34, 12, 28)
+    dlg.BorderSizePixel = 0
+    dlg.ZIndex = 96
+    corner(dlg, 16)
+    stroke(dlg, C.Stroke, 1)
+    kbDialog = dlg
+
+    makeIcon(dlg, ICONS.alert, 20, UDim2.new(0, 16, 0, 16), Color3.fromRGB(255, 190, 70))
+
+    local t = Instance.new("TextLabel")
+    t.Parent = dlg
+    t.BackgroundTransparency = 1
+    t.Position = UDim2.new(0, 44, 0, 14)
+    t.Size = UDim2.new(1, -60, 0, 24)
+    t.Text = title
+    t.TextColor3 = Color3.new(1, 1, 1)
+    t.Font = Enum.Font.GothamBold
+    t.TextSize = 16
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.ZIndex = 97
+
+    local body = Instance.new("TextLabel")
+    body.Parent = dlg
+    body.BackgroundTransparency = 1
+    body.Position = UDim2.new(0, 18, 0, 46)
+    body.Size = UDim2.new(1, -36, 0, 60)
+    body.Text = text
+    body.TextColor3 = Color3.fromRGB(225, 212, 220)
+    body.Font = Enum.Font.Gotham
+    body.TextSize = 13
+    body.TextWrapped = true
+    body.TextXAlignment = Enum.TextXAlignment.Left
+    body.TextYAlignment = Enum.TextYAlignment.Top
+    body.ZIndex = 97
+
+    local function dlgButton(label, color, xScale, xOffset)
+        local b = Instance.new("TextButton")
+        b.Parent = dlg
+        b.AnchorPoint = Vector2.new(0, 1)
+        b.Position = UDim2.new(xScale, xOffset, 1, -14)
+        b.Size = UDim2.new(0.5, -22, 0, 38)
+        b.BackgroundColor3 = color
+        b.BorderSizePixel = 0
+        b.AutoButtonColor = false
+        b.Text = label
+        b.TextColor3 = Color3.new(1, 1, 1)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 13
+        b.ZIndex = 97
+        corner(b, 10)
+        return b
+    end
+
+    local cancel = dlgButton(cancelText, Color3.fromRGB(50, 22, 42), 0, 14)
+    local ok = dlgButton(okText, Color3.fromRGB(112, 28, 72), 0.5, 8)
+
+    cancel.MouseButton1Click:Connect(function()
+        dlg:Destroy()
+    end)
+    ok.MouseButton1Click:Connect(function()
+        dlg:Destroy()
+        if onOk then onOk() end
+    end)
+end
+
+-- "Set Key": espera a que presiones una tecla
+function Keybinds.listen()
+    Keybinds.listening = true
+    toast("Set Key", "Press a key on your keyboard (Esc to cancel)", ICONS.keyboard, 5)
+    task.delay(8, function()
+        if Keybinds.listening then
+            Keybinds.listening = false
+            toast("Set Key", "No key was pressed", ICONS.alert, 3)
+        end
+    end)
+end
+
+function Keybinds.preview()
+    local key = Keybinds.pendingKey and keyDisplay(Keybinds.pendingKey) or "(press Set Key)"
+    local target = genv.KeybindTarget
+    if not target or target == "--" then target = "(choose a button)" end
+    local mode = genv.KeybindMode or "Click"
+    local kind = ""
+    if genv.KeybindTarget and genv.KeybindTarget ~= "--" then
+        kind = kbIsToggle(genv.KeybindTarget) and "  (toggle)" or "  (button)"
+    end
+    return "Key: " .. key .. "\nButton: " .. target .. kind .. "\nMode: " .. mode
+end
+
+function Keybinds.create()
+    local target = genv.KeybindTarget
+    local key = Keybinds.pendingKey
+    if not target or target == "--" then
+        toast("Keybind", "Choose a button first", ICONS.alert, 3)
+        return
+    end
+    if not key then
+        toast("Keybind", "Tap Set Key and press a key first", ICONS.alert, 3)
+        return
+    end
+    local mode = (genv.KeybindMode == "Hold") and "Hold" or "Click"
+
+    local function doCreate()
+        table.insert(kbList(), { key = key, target = target, mode = mode })
+        Keybinds.pendingKey = nil
+        saveUserTheme()
+        toast("Keybind created", keyDisplay(key) .. " > " .. target .. " (" .. mode .. ")", ICONS.keyboard, 3)
+        if currentRender then currentRender() end
+    end
+
+    local existing
+    for _, e in ipairs(kbList()) do
+        if e.key == key then existing = e break end
+    end
+
+    if existing then
+        Keybinds.confirm(
+            "Key already in use",
+            "You already have a keybind on " .. keyDisplay(key) .. " (it activates " .. existing.target
+                .. "). Do you want to continue?",
+            "Cancel", "Continue", doCreate)
+    else
+        doCreate()
+    end
+end
+
+function Keybinds.remove(entry)
+    local list = kbList()
+    for i, e in ipairs(list) do
+        if e == entry then
+            table.remove(list, i)
+            break
+        end
+    end
+    Keybinds.holding[entry] = nil
+    saveUserTheme()
+    if currentRender then currentRender() end
+end
+
+function Keybinds.clearAll()
+    if #kbList() == 0 then
+        toast("Keybinds", "You have no keybinds", ICONS.alert, 3)
+        return
+    end
+    Keybinds.confirm("Delete all keybinds", "Do you want to delete all your keybinds?", "Cancel", "Delete", function()
+        Pack.custom.keybinds = {}
+        Keybinds.holding = {}
+        saveUserTheme()
+        if currentRender then currentRender() end
+    end)
+end
+
+-- lista de keybinds (tarjetas en la pestaña Keybinds)
+function Keybinds.renderList(oy)
+    local list = kbList()
+    if #list == 0 then
+        local h = addTextBlock("No keybinds yet. Choose a button, tap Set Key, press a key and tap Create Keybind.", oy, true)
+        return oy + h + 8
+    end
+
+    for _, entry in ipairs(list) do
+        local isToggle = kbIsToggle(entry.target)
+        local on = isToggle and buttonStates[entry.target] == true
+
+        local card = Instance.new("TextButton")
+        card.Name = "KeybindCard"
+        card.Parent = rightFrame
+        card.Position = UDim2.new(0, 8, 0, oy)
+        card.Size = UDim2.new(1, -16, 0, 54)
+        card.BackgroundColor3 = on and C.Select or C.Card
+        card.BackgroundTransparency = 0.25
+        card.BorderSizePixel = 0
+        card.Text = ""
+        card.AutoButtonColor = false
+        corner(card, 10)
+        if on then stroke(card, C.Pink, 1) end
+
+        local label = keyDisplay(entry.key)
+        local kw = math.max(44, TextService:GetTextSize(label, 12, Enum.Font.GothamBold, Vector2.new(200, 20)).X + 20)
+
+        local keyBox = Instance.new("Frame")
+        keyBox.Parent = card
+        keyBox.Position = UDim2.new(0, 10, 0.5, -16)
+        keyBox.Size = UDim2.new(0, kw, 0, 32)
+        keyBox.BackgroundColor3 = on and C.Pink or C.Box
+        keyBox.BorderSizePixel = 0
+        corner(keyBox, 8)
+
+        local kl = Instance.new("TextLabel")
+        kl.Parent = keyBox
+        kl.BackgroundTransparency = 1
+        kl.Size = UDim2.new(1, 0, 1, 0)
+        kl.Text = label
+        kl.TextColor3 = on and Color3.fromRGB(30, 12, 24) or C.Text
+        kl.Font = Enum.Font.GothamBold
+        kl.TextSize = 12
+
+        local textX = 10 + kw + 10
+        local title = Instance.new("TextLabel")
+        title.Parent = card
+        title.BackgroundTransparency = 1
+        title.Position = UDim2.new(0, textX, 0, 9)
+        title.Size = UDim2.new(1, -(textX + 112), 0, 16)
+        title.Text = entry.target
+        title.TextColor3 = C.Text
+        title.Font = Enum.Font.GothamBold
+        title.TextSize = 13
+        title.TextXAlignment = Enum.TextXAlignment.Left
+        title.TextTruncate = Enum.TextTruncate.AtEnd
+
+        local sub = Instance.new("TextLabel")
+        sub.Parent = card
+        sub.BackgroundTransparency = 1
+        sub.Position = UDim2.new(0, textX, 0, 28)
+        sub.Size = UDim2.new(1, -(textX + 112), 0, 14)
+        sub.Text = (isToggle and "Toggle" or "Button") .. " - " .. entry.mode
+            .. (isToggle and (on and " - ON" or " - OFF") or "")
+        sub.TextColor3 = on and C.Pink or C.Sub
+        sub.Font = Enum.Font.Gotham
+        sub.TextSize = 11
+        sub.TextXAlignment = Enum.TextXAlignment.Left
+
+        -- estado, modo y borrar
+        local stateIcon = isToggle and (on and ICONS.toggle_on or ICONS.toggle_off) or ICONS.terminal
+        makeIcon(card, stateIcon, 20, UDim2.new(1, -104, 0.5, -10), on and C.Pink or C.Sub)
+        makeIcon(card, entry.mode == "Hold" and ICONS.hand or ICONS.tap, 16, UDim2.new(1, -74, 0.5, -8), C.Sub)
+
+        local del = Instance.new("TextButton")
+        del.Parent = card
+        del.BackgroundTransparency = 1
+        del.Text = ""
+        del.Position = UDim2.new(1, -44, 0.5, -15)
+        del.Size = UDim2.new(0, 30, 0, 30)
+        makeIcon(del, ICONS.trash, 18, UDim2.new(0.5, -9, 0.5, -9), Color3.fromRGB(235, 90, 90))
+        del.MouseButton1Click:Connect(function()
+            Keybinds.remove(entry)
+        end)
+
+        card.MouseButton1Click:Connect(function()
+            Keybinds.clickEntry(entry)
+            if currentRender then currentRender() end
+        end)
+
+        oy = oy + 54 + 8
+    end
+    return oy
+end
+
+-- teclado
+UserInputService.InputBegan:Connect(function(input, processed)
+    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+    if input.KeyCode == Enum.KeyCode.Unknown then return end
+
+    if Keybinds.listening then
+        Keybinds.listening = false
+        if input.KeyCode == Enum.KeyCode.Escape then
+            toast("Set Key", "Cancelled", ICONS.x, 2)
+            return
+        end
+        Keybinds.pendingKey = input.KeyCode.Name
+        toast("Key selected", keyDisplay(Keybinds.pendingKey), ICONS.keyboard, 3)
+        if currentRender then currentRender() end
+        return
+    end
+
+    if processed then return end
+    if UserInputService:GetFocusedTextBox() then return end
+    if Pack.custom.keybindsOn == false then return end
+
+    local name = input.KeyCode.Name
+    for _, entry in ipairs(kbList()) do
+        if entry.key == name then
+            Keybinds.activate(entry, true)
+            if currentRender and currentMenuKey == "KEYBINDS" then currentRender() end
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+    local name = input.KeyCode.Name
+    for _, entry in ipairs(kbList()) do
+        if entry.key == name and entry.mode == "Hold" then
+            Keybinds.activate(entry, false)
+            if currentRender and currentMenuKey == "KEYBINDS" then currentRender() end
+        end
+    end
+end)
+
+-- vuelve a dibujar la pestaña actual (para que se vea el cambio)
+function Keybinds.refresh()
+    if currentRender then currentRender() end
+end
+
+
+--==================================================
+-- PACK (hub): menú, insignias, colores y recarga automática
+--   Cada cambio en la carpeta Pack se ve solo (cada ~2 segundos).
+--==================================================
+
+local function packDeepCopy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = packDeepCopy(x) end
+    return out
+end
+
+local packTargets = {
+    menuNames = menuNames, leftMenuIcons = leftMenuIcons, rightSubtitleIcons = rightSubtitleIcons,
+    buttonIcons = buttonIcons, toggleIcons = toggleIcons, buttonDescriptions = buttonDescriptions,
+    buttonTitles = buttonTitles, noToggleButtons = noToggleButtons, badges = badges, menuData = menuData,
+}
+
+-- copia del menú original (para poder volver a él cuando cambie o se quite el Pack)
+local packBase = {}
+for baseName, t in pairs(packTargets) do
+    packBase[baseName] = packDeepCopy(t)
+end
+local menuOrderBase = packDeepCopy(menuOrder)
+
+local function packRestoreBase()
+    for baseName, t in pairs(packTargets) do
+        for k in pairs(t) do t[k] = nil end
+        for k, v in pairs(packBase[baseName]) do t[k] = packDeepCopy(v) end
+    end
+    for i = #menuOrder, 1, -1 do table.remove(menuOrder, i) end
+    for _, v in ipairs(menuOrderBase) do table.insert(menuOrder, v) end
+end
+
+local packItemCounter = 0
+local function packNewItem(item)
+    packItemCounter = packItemCounter + 1
+    local id = "::pack" .. packItemCounter
+    packItems[id] = item
+    return id
+end
+
+function Pack.applyHub()
+    packRestoreBase()
+    for k in pairs(packItems) do packItems[k] = nil end
+    loadUserTheme() -- vuelve a tus colores guardados
+    if not Pack.enabled then return end
+
+    -- iconos de un elemento en concreto
+    for k, v in pairs(Pack.iconTab) do leftMenuIcons[k] = v end
+    for k, v in pairs(Pack.iconSection) do rightSubtitleIcons[k] = v end
+    for k, v in pairs(Pack.iconButton) do buttonIcons[k] = v end
+    for k, v in pairs(Pack.iconToggle) do
+        local old = toggleIcons[k]
+        if type(old) == "table" then
+            toggleIcons[k] = { icon = v, style = old.style }
+        else
+            toggleIcons[k] = v
+        end
+    end
+
+    -- insignias (badges.txt)
+    for name, b in pairs(Pack.badges) do
+        if b == false then badges[name] = nil else badges[name] = b end
+    end
+
+    -- menu.txt
+    local topCount = {}
+    local hides = {}
+    for _, e in ipairs(Pack.menuEntries or {}) do
+        local key, value, header = e.key, e.value, e.section
+        if not header then
+            local tabKey, field = key:match("^[Tt][Aa][Bb]%.(.+)%.(%a+)$")
+            if tabKey then
+                tabKey = tabKey:upper()
+                field = field:lower()
+                if field == "name" then
+                    menuNames[tabKey] = value
+                elseif field == "icon" then
+                    leftMenuIcons[tabKey] = Pack.iconValue(value)
+                end
+            elseif key:lower():match("^desc%.") then
+                buttonDescriptions[key:sub(6)] = value
+            end
+        else
+            local tabKey, top
+            local newTab = header:match("^[Tt][Aa][Bb]%s+(.+)$")
+            if newTab then
+                tabKey = newTab:upper()
+                if not menuData[tabKey] then
+                    menuData[tabKey] = {}
+                    table.insert(menuOrder, tabKey)
+                    menuNames[tabKey] = newTab
+                end
+            else
+                local base = header:match("^(.-)%s+[Tt][Oo][Pp]$")
+                if base then
+                    tabKey, top = base:upper(), true
+                else
+                    tabKey = header:upper()
+                end
+                if not menuData[tabKey] then tabKey = nil end
+            end
+
+            if tabKey then
+                local list = menuData[tabKey]
+                local lk = key:lower()
+                local function add(id)
+                    if top then
+                        topCount[tabKey] = (topCount[tabKey] or 0) + 1
+                        table.insert(list, topCount[tabKey], id)
+                    else
+                        table.insert(list, id)
+                    end
+                end
+
+                if lk == "name" then
+                    menuNames[tabKey] = value
+                elseif lk == "icon" then
+                    leftMenuIcons[tabKey] = Pack.iconValue(value)
+                elseif lk == "section" then
+                    local parts = Pack.split(value, "|")
+                    local title = parts[1]
+                    if title ~= "" then
+                        if parts[2] and parts[2] ~= "" then
+                            rightSubtitleIcons[title] = Pack.iconValue(parts[2])
+                        end
+                        add(packNewItem({ kind = "section", text = title }))
+                    end
+                elseif lk == "text" then
+                    add(packNewItem({ kind = "text", text = value }))
+                elseif lk == "space" then
+                    add(packNewItem({ kind = "space", size = tonumber(value) or 16 }))
+                elseif lk == "button" then
+                    local parts = Pack.split(value, "|")
+                    local name = parts[1]
+                    if name ~= "" then
+                        if parts[2] and parts[2] ~= "" then buttonDescriptions[name] = parts[2] end
+                        if parts[3] and parts[3]:lower() == "action" then noToggleButtons[name] = true end
+                        add(name)
+                    end
+                elseif lk == "hide" then
+                    hides[tabKey] = hides[tabKey] or {}
+                    hides[tabKey][value] = true
+                end
+            end
+        end
+    end
+
+    for tabKey, set in pairs(hides) do
+        local list = menuData[tabKey]
+        if list then
+            for i = #list, 1, -1 do
+                if set[list[i]] then table.remove(list, i) end
+            end
+        end
+    end
+
+    -- colores (colors.txt)
+    for _, kind in ipairs({ "accent", "icon", "text", "window" }) do
+        local v = Pack.colors[kind]
+        if v then setThemeColor(kind, v) end
+    end
+    applyTheme()
+end
+
+-- los botones de Config reflejan lo que está guardado
+local function packSyncStates()
+    local c = Pack.custom
+    buttonStates["Always Apply Pack"] = (c.always ~= false)
+    buttonStates["Mute Audio"] = (c.mute == true)
+    buttonStates["Keybinds Enabled"] = (c.keybindsOn ~= false)
+    buttonStates["Keybind Notifications"] = (c.keybindNotify ~= false)
+    if c.loopAudio ~= nil then
+        buttonStates["Loop Audio"] = (c.loopAudio == true)
+    else
+        buttonStates["Loop Audio"] = (Pack.media.audioLoop == true)
+    end
+    if c.loopVideo ~= nil then
+        buttonStates["Loop Video"] = (c.loopVideo == true)
+    else
+        buttonStates["Loop Video"] = (Pack.media.videoLoop ~= false)
+    end
+    genv.AudioVolume = c.volume or math.floor((Pack.media.audioVolume or 0.5) * 100)
+end
+
+function Pack.setCustom(key, value)
+    Pack.custom[key] = value
+    if key == "always" then
+        Pack.enabled = (value ~= false)
+        Pack.reloadAll(true)
+    elseif key == "mute" or key == "loopAudio" or key == "loopVideo" or key == "volume" then
+        Pack.applyVolumes()
+    end
+    saveUserTheme()
+end
+
+function Pack.reloadAll(force, announce)
+    local prevSig, prevEnabled, prevMedia = Pack.sig, Pack.enabled, Pack.mediaSig
+    Pack.load()
+    local mediaSig = tostring(Pack.raw.media) .. "|" .. tostring(Pack.enabled)
+    if not (force or Pack.sig ~= prevSig or Pack.enabled ~= prevEnabled) then
+        return false
+    end
+
+    Pack.applyHub()
+    packSyncStates()
+
+    local keep = currentMenuKey
+    buildMenus()
+    local target = (keep and menuSelectors[keep]) and keep or menuOrder[1]
+    if target and menuSelectors[target] then menuSelectors[target]() end
+
+    if force or mediaSig ~= prevMedia then
+        Pack.mediaSig = mediaSig
+        Pack.startMedia()
+    end
+    if announce then pcall(toast, "Pack", "Pack reloaded", ICONS.refresh, 2) end
+    return true
+end
+
+-- primera carga (antes de dibujar el menú)
+Pack.mediaSig = tostring(Pack.raw.media) .. "|" .. tostring(Pack.enabled)
+Pack.applyHub()
+packSyncStates()
+buildMenus()
+
+-- vigila la carpeta: si cambias un archivo, el menú se actualiza solo
+task.spawn(function()
+    while screenGui.Parent do
+        task.wait(2)
+        pcall(Pack.reloadAll, false)
+    end
+end)
+
+genv.WaguriHub = {
+    Reload = function() return Pack.reloadAll(true) end,
+    Toast = toast,
+}
+
+--==================================================
+-- INICIO
+--==================================================
+
+task.spawn(function()
+    local tries = 0
+    while rightFrame.AbsoluteSize.X <= 0 and tries < 60 do
+        task.wait()
+        tries = tries + 1
+    end
+
+    local first = menuOrder[1]
+    if first and menuSelectors[first] then menuSelectors[first]() end
+    task.wait()
+    Anim.show(mainFrame) -- animacion al abrir
+
+    Pack.startMedia()
+    showUpdatePopup()
+
+    for _, t in ipairs(STARTUP_TOASTS) do
+        toast(t[1], t[2], t[3], 6)
+        task.wait(0.25)
+    end
+end)
